@@ -1,4 +1,4 @@
-import json, os, sys, tempfile, time, threading, urllib.request, urllib.error
+import json, os, sys, tempfile, urllib.request, urllib.error
 from conftest_helpers import run_tests
 HOME = tempfile.mkdtemp(prefix="pydm_home_svc_"); os.environ["HOME"] = HOME; os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from PySide6.QtCore import QCoreApplication

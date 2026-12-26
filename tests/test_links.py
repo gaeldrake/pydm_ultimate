@@ -2,7 +2,6 @@ import asyncio, os, subprocess, sys, tempfile, threading, time
 from conftest_helpers import run_tests
 HOME = tempfile.mkdtemp(prefix="pydm_home_links_"); os.environ["HOME"] = HOME; os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from aiohttp import web
-from PySide6.QtCore import QCoreApplication
 from PySide6.QtWidgets import QApplication, QWidget
 APP = QApplication([])
 from managers.link_queue import LinkQueue, link_key
@@ -65,4 +64,7 @@ def test_stalled_link_is_failed_by_watchdog():
 
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_")]
-    rc = run_tests(tests); os._exit(rc)
+    rc = run_tests(tests)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(rc)

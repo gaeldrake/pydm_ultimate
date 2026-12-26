@@ -32,7 +32,7 @@ class DownloadStatus(Enum):
             DownloadStatus.MERGING:     "Fusion...",
             DownloadStatus.WAITING:     "Planifié",
             DownloadStatus.CANCELLED:   "Annulé",
-            DownloadStatus.EXTRACTING:  "Extraction...",
+            DownloadStatus.EXTRACTING:  "Préparation…",
         }
         return names.get(self, self.name)
 

@@ -11,6 +11,8 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
+from constants import (AUDIO_FORMATS, AUDIO_QUALITIES, VIDEO_FORMATS,
+                       VIDEO_QUALITIES)
 from managers.link_queue import link_queue
 from models import DownloadType, LinkStatus
 from services.youtube_utils import parse_timecode, validate_playlist_items
@@ -19,11 +21,10 @@ from ui.card_list import CardList
 from ui.widgets import DropZone, make_btn
 from utils import extract_urls, format_duration, fmt_views
 
-_VIDEO_QUALITIES = ["Meilleure qualité", "2160p (4K)", "1440p (2K)", "1080p (Full HD)",
-                    "720p (HD)", "480p", "360p"]
-_VIDEO_FORMATS = ["MP4", "MKV", "WEBM", "MOV"]
-_AUDIO_FORMATS = ["MP3", "M4A", "FLAC", "WAV", "AAC", "OPUS"]
-_AUDIO_QUALITIES = ["320 kbps", "256 kbps", "192 kbps", "128 kbps", "96 kbps"]
+_VIDEO_QUALITIES = VIDEO_QUALITIES      # source unique : constants.py
+_VIDEO_FORMATS = VIDEO_FORMATS
+_AUDIO_FORMATS = AUDIO_FORMATS
+_AUDIO_QUALITIES = AUDIO_QUALITIES
 _LOSSLESS = {"FLAC", "WAV"}
 _STATUS = {LinkStatus.PENDING: "⏳ En attente", LinkStatus.PROCESSING: "🔄 Analyse…",
            LinkStatus.AVAILABLE: "✅ Prêt", LinkStatus.FAILED: "❌ Échec"}
@@ -250,6 +251,11 @@ class YouTubePage(QWidget):
         if self.format_combo.currentText():
             upd["yt_audio_format" if audio else "yt_video_format"] = self.format_combo.currentText()
         self.config.update(upd)
+
+    def reload_options(self):
+        """Réapplique les réglages globaux (après Paramètres / réinitialisation)."""
+        self._load_options()
+        self._update_option_state()
 
     def _browse_save(self):
         d = QFileDialog.getExistingDirectory(self, "Dossier de sauvegarde",

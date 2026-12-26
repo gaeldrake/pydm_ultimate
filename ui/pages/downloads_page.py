@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QScrollArea, QVBoxLayout, QWidget,
 )
 
+from constants import VIDEO_QUALITIES
 from models import DownloadStatus
 from themes import T
 from ui.widgets import (
@@ -23,8 +24,8 @@ from ui.widgets import (
 )
 from utils import detect_category, detect_filename, detect_platform, extract_urls, format_speed, is_valid_url
 
-_QUALITY = [("Meilleure qualité", "best"), ("1080p", "1080p"), ("720p", "720p"),
-            ("480p", "480p"), ("Audio seulement", "audio_only")]
+# Liste commune (constants.py) + l'option audio spécifique à cette page.
+_QUALITY = [(label, label) for label in VIDEO_QUALITIES] + [("Audio seulement", "audio_only")]
 _FILTERS = [
     ("Tous", None),
     ("Actifs", lambda i: i.is_active),
@@ -171,13 +172,14 @@ class DownloadsPage(QWidget):
 
     def add_urls(self, urls: List[str]):
         label = self.quality_combo.currentText()
-        quality = dict(_QUALITY).get(label, "best")
+        quality = dict(_QUALITY).get(label, VIDEO_QUALITIES[0])
         audio = quality == "audio_only"
         added = dup = 0
         for url in urls:
             try:
                 _, created = self.manager.add_download_ex(
-                    url, quality="best" if audio else quality, extract_audio=audio)
+                    url, quality=VIDEO_QUALITIES[0] if audio else quality,
+                    extract_audio=audio)
             except ValueError:
                 continue
             added += created

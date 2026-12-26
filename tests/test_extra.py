@@ -7,11 +7,11 @@ APP = QCoreApplication.instance() or QCoreApplication([])
 from config import ConfigManager, DownloadDatabase
 from constants import DOWNLOADS_DB, CONFIG_FILE
 from managers.download_manager import DownloadManager
-from models import DownloadStatus as S, DownloadType
+from models import DownloadStatus as S
 
 SRV = tempfile.mkdtemp(); DATA = os.urandom(900_000); open(os.path.join(SRV, "a.bin"), "wb").write(DATA)
 for i in (1, 2, 3):
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", f"testsrc=duration=1:size=64x64:rate=5", "-f", "lavfi", "-i", "sine=frequency=44%d:duration=1" % i,
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=1:size=64x64:rate=5", "-f", "lavfi", "-i", "sine=frequency=44%d:duration=1" % i,
                     "-c:v", "libx264", "-c:a", "aac", "-shortest", os.path.join(SRV, f"v{i}.mp4")], check=True)
 PAGE = "<html><head><title>Ma playlist</title></head><body>" + "".join(f'<video src="/f/v{i}.mp4" title="Video {i}"></video>' for i in (1, 2, 3)) + "</body></html>"
 async def page(req): return web.Response(text=PAGE, content_type="text/html")
@@ -48,7 +48,7 @@ def mgr(**cfg):
 
 def test_real_playlist_with_item_selection():
     m = mgr(yt_embed_thumbnail=False, yt_sponsorblock=False)
-    it = m.add_download(f"http://127.0.0.1:18980/pl", force_video=True, is_playlist=True, playlist_items="1-2", options={"playlist_folder": True})
+    it = m.add_download("http://127.0.0.1:18980/pl", force_video=True, is_playlist=True, playlist_items="1-2", options={"playlist_folder": True})
     wait(lambda: it.status in (S.COMPLETED, S.FAILED), 40); assert it.status == S.COMPLETED, it.error_message
     files = sorted(glob.glob(os.path.join(it.save_dir, "*.mp4"))); assert len(files) == 2, files
     assert os.path.isdir(it.save_dir) and it.total_size == sum(os.path.getsize(f) for f in files)

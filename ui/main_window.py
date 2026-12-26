@@ -50,6 +50,9 @@ _NAV = [
 ]
 _INTERCEPT_KEYS = {"browser_intercept_enabled", "browser_intercept_port", "api_token"}
 _DASH_KEYS = {"web_dashboard_enabled", "web_dashboard_port", "web_dashboard_lan", "api_token"}
+_YT_KEYS = {"yt_video_quality", "yt_audio_quality", "yt_video_format", "yt_audio_format",
+            "yt_sponsorblock", "yt_embed_thumbnail", "yt_write_subs", "yt_sub_lang",
+            "yt_prefer_playlist_folder", "video_default_quality", "video_extract_audio"}
 
 
 class MainWindow(QMainWindow):
@@ -401,6 +404,8 @@ class MainWindow(QMainWindow):
             self._setup_tray()
         if "float_window_visible" in changed:
             self._float_win.setVisible(bool(self.config.get("float_window_visible", True)))
+        if changed & _YT_KEYS and "youtube" in self._pages:
+            self._pages["youtube"].reload_options()
         if changed & {"max_concurrent_downloads"}:
             self.manager._wake.set()
         if "extension" in self._pages:
@@ -415,6 +420,8 @@ class MainWindow(QMainWindow):
             it = self.manager.get_download(did)
             if it:
                 self._notify("✅ Téléchargement terminé", it.filename)
+        elif event in ("removed", "deleted"):
+            self._notified_fail.discard(did)
         elif event == "status":
             it = self.manager.get_download(did)
             if not it:

@@ -1,4 +1,4 @@
-# PyDM Ultimate v4.2
+# PyDM Ultimate v4.3
 
 Gestionnaire de téléchargements Python/PySide6 : HTTP multi-segments, FTP, SFTP, YouTube et réseaux
 sociaux (yt-dlp), extension navigateur, tableau de bord web, thèmes, fenêtre flottante.
@@ -10,6 +10,14 @@ python -m venv .venv && source .venv/bin/activate      # Windows : .venv\Scripts
 pip install -r requirements.txt
 python main.py
 ```
+
+L'application **n'installe rien toute seule** : au démarrage elle vérifie ses
+dépendances et, si l'une manque, affiche la commande à lancer. L'installation
+automatique reste disponible mais doit être demandée explicitement :
+`PYDM_AUTO_INSTALL=1 python main.py`.
+
+`Pillow` est optionnel : sans lui l'application démarre quand même et génère
+l'extension navigateur sans icônes (la page Extension l'indique).
 
 FFmpeg est recommandé (fusion vidéo+audio, conversion MP3/FLAC…). Sans lui, l'appli reste utilisable
 en mode dégradé (formats uniques) et l'indique dans la barre d'état.
@@ -28,7 +36,7 @@ engines/video_engine.py    yt-dlp (qualité, formats, playlists, clips, sous-tit
 services/                  serveur d'interception navigateur, dashboard web, utilitaires
 extension/generator.py     génère les extensions Chrome (MV3) et Firefox (MV2)
 ui/                        fenêtre, pages, widgets, liste de cartes, fenêtre flottante
-tests/                     73+ tests automatisés (voir ci-dessous)
+tests/                     101 tests automatisés (voir ci-dessous)
 ```
 
 ## Sécurité
@@ -44,6 +52,18 @@ Après avoir changé le port ou régénéré le jeton : page **Extension → Gé
 ## Tests
 
 ```bash
-python tests/run_all.py          # toutes les suites (moteurs, manager, services, GUI hors écran, chaos)
-python tests/test_http_engine.py # une suite seule
+python -m pip install -r requirements-dev.txt   # + pyftpdlib, asyncssh, pytest (optionnel)
+python tests/run_all.py          # 10 suites : moteurs, manager, services, GUI hors écran, chaos
+python tests/run_all.py manager  # seulement les suites dont le nom contient « manager »
 ```
+
+FFmpeg doit être présent dans le `PATH`. Sans écran (CI, serveur) :
+`QT_QPA_PLATFORM=offscreen`, plus `libEGL`/`libGL`/`libxkbcommon-x11` côté système.
+La suite `tests/test_regressions.py` verrouille les correctifs de l'audit.
+
+## Licence
+
+Aucune licence n'est encore déclarée : ce dépôt n'accorde pour l'instant aucun
+droit d'utilisation, de modification ou de redistribution au-delà de ce que
+permet la loi. Choisissez et ajoutez un fichier `LICENSE` (MIT, GPL-3.0…)
+avant toute diffusion.

@@ -12,13 +12,14 @@ from PySide6.QtWidgets import (
     QMessageBox, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from constants import VIDEO_QUALITIES
 from models import DownloadType
 from themes import T
 from ui.card_list import CardList
 from ui.widgets import DropZone, make_btn
 from utils import detect_platform, extract_urls, format_duration, friendly_error
 
-_QUALITY = [("Meilleure qualité", "best"), ("1080p", "1080p"), ("720p", "720p"), ("480p", "480p")]
+_QUALITY = [(label, label) for label in VIDEO_QUALITIES]
 _SOCIAL = ("pinterest", "instagram", "facebook", "tiktok")
 
 
@@ -202,7 +203,7 @@ class SocialMediaPage(QWidget):
                 return
         save_dir = ui["dir"].text().strip() or self.config.get("download_directory")
         audio = ui["audio"].isChecked()
-        quality = dict(_QUALITY).get(ui["quality"].currentText(), "best")
+        quality = dict(_QUALITY).get(ui["quality"].currentText(), VIDEO_QUALITIES[0])
         opts = {"format": "MP4", "audio_format": "MP3", "embed_thumb": True, "origin": "social"}
         ck = ui["cookies"].text().strip()
         if ck:

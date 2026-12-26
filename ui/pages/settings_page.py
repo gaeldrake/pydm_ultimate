@@ -14,12 +14,11 @@ from PySide6.QtWidgets import (
     QLabel, QLineEdit, QMessageBox, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
-from constants import DEFAULT_SETTINGS
+from constants import DEFAULT_SETTINGS, VIDEO_QUALITY_CHOICES
 from themes import THEMES, theme_display_name
 from ui.widgets import make_btn
 
-_QUALITIES = [("Meilleure qualité", "best"), ("1080p", "1080p"), ("720p", "720p"),
-              ("480p", "480p"), ("360p", "360p")]
+_QUALITIES = [(label, label) for label, _ in VIDEO_QUALITY_CHOICES]
 _BROWSERS = ["", "chrome", "firefox", "edge", "brave", "opera", "chromium", "vivaldi", "safari"]
 
 

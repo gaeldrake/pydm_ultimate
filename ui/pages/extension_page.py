@@ -143,7 +143,11 @@ class ExtensionPage(QWidget):
         def work():
             try:
                 r = generate_browser_extension(port, token, dash)
-                self._gen_done.emit(True, f"✅ Chrome : {r['chrome']}\n✅ Firefox : {r['firefox']}\n🎉 Extensions prêtes.")
+                msg = f"✅ Chrome : {r['chrome']}\n✅ Firefox : {r['firefox']}"
+                if not r.get("icons", True):
+                    msg += ("\n⚠ Pillow absent : icônes non générées "
+                            "(pip install Pillow)")
+                self._gen_done.emit(True, msg + "\n🎉 Extensions prêtes.")
             except Exception as e:
                 self._gen_done.emit(False, f"❌ Erreur : {e}")
 

@@ -1,4 +1,4 @@
-import asyncio, csv, hashlib, json, os, sys, tempfile, threading, time
+import asyncio, csv, hashlib, os, sys, tempfile, threading, time
 from conftest_helpers import run_tests
 HOME = tempfile.mkdtemp(prefix="pydm_home_mgr_"); os.environ["HOME"] = HOME
 os.environ["QT_QPA_PLATFORM"] = "offscreen"

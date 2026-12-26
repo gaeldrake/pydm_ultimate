@@ -1,11 +1,11 @@
 """Test d'intégration de l'interface complète (offscreen) : clique sur tous les boutons."""
-import asyncio, glob, os, subprocess, sys, tempfile, threading, time
+import asyncio, os, subprocess, sys, tempfile, threading, time
 from conftest_helpers import run_tests
 HOME = tempfile.mkdtemp(prefix="pydm_home_gui_"); os.environ["HOME"] = HOME; os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from aiohttp import web
-from PySide6.QtCore import Qt, QUrl, QMimeData
+from PySide6.QtCore import Qt, QMimeData
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox, QFileDialog, QPushButton, QTableWidgetItem
+from PySide6.QtWidgets import QApplication, QMessageBox, QFileDialog, QPushButton
 from PySide6.QtGui import QDesktopServices
 APP = QApplication([])
 ERRORS = []
@@ -176,7 +176,7 @@ def test_07_history_page_actions():
     h = page("history"); WIN._navigate("history"); h.refresh()
     assert h.table.rowCount() >= 3 and not h.b_file.isEnabled()
     h.table.selectRow(0); APP.processEvents(); assert h.b_again.isEnabled() and h.b_copy.isEnabled() and h.b_del.isEnabled()
-    n = h.table.rowCount(); entry = h._selected(); h.b_file.click() if h.b_file.isEnabled() else None
+    n = h.table.rowCount(); assert h._selected(); h.b_file.click() if h.b_file.isEnabled() else None
     h.b_dir.click() if h.b_dir.isEnabled() else None
     h.search_input.setText("clip"); assert 0 < h.table.rowCount() < n; h.search_input.clear()
     h.type_combo.setCurrentIndex(3); assert h.table.rowCount() == 0; h.type_combo.setCurrentIndex(0)

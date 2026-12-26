@@ -6,14 +6,31 @@ import json
 import logging
 from pathlib import Path
 
-from PIL import Image, ImageDraw
-
 from constants import APP_VERSION, CHROME_DIR, FIREFOX_DIR
 
 logger = logging.getLogger("PyDM_Ultimate")
 
 
-def generate_extension_icons(output_dir: Path):
+def _pil():
+    """Import PARESSEUX de Pillow : l'application démarre sans lui (extension
+    générée sans icônes), et le coût d'import n'est payé qu'à la génération."""
+    try:
+        from PIL import Image, ImageDraw
+        return Image, ImageDraw
+    except ImportError:
+        return None, None
+
+
+def icons_available() -> bool:
+    return _pil()[0] is not None
+
+
+def generate_extension_icons(output_dir: Path) -> bool:
+    """Écrit icon16/48/128.png. Retourne False si Pillow est absent."""
+    Image, ImageDraw = _pil()
+    if Image is None or ImageDraw is None:
+        logger.warning("Pillow absent : icônes d'extension non générées")
+        return False
     for size in [16, 48, 128]:
         img    = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         draw   = ImageDraw.Draw(img)
@@ -34,6 +51,7 @@ def generate_extension_icons(output_dir: Path):
         base_y = cy + hh + max(2, size // 10)
         draw.rectangle([cx - bw, base_y, cx + bw, base_y + max(1, size // 12)], fill="white")
         img.save(output_dir / f"icon{size}.png")
+    return True
 
 
 def generate_browser_extension(port: int = 9876, token: str = "", dashboard_port: int = 8080) -> dict:
@@ -147,24 +165,32 @@ chrome.downloads.onCreated.addListener(item => {
         "description": "Envoie vos téléchargements vers PyDM Ultimate",
         "permissions": ["contextMenus", "activeTab", "downloads", "storage"],
         "host_permissions": [f"http://127.0.0.1:{port}/*"],
-        "action": {"default_popup": "popup.html",
-                   "default_icon": {"16": "icon16.png", "48": "icon48.png", "128": "icon128.png"}},
+        "action": {"default_popup": "popup.html"},
         "background": {"service_worker": "background.js"},
-        "icons": {"16": "icon16.png", "48": "icon48.png", "128": "icon128.png"},
     }
     FIREFOX_MANIFEST = {
         "manifest_version": 2, "name": "PyDM Ultimate Downloader", "version": APP_VERSION,
         "description": "Envoie vos téléchargements vers PyDM Ultimate",
         "permissions": ["contextMenus", "activeTab", "downloads", "storage", f"http://127.0.0.1:{port}/*"],
-        "browser_action": {"default_popup": "popup.html", "default_icon": {"48": "icon48.png"}},
+        "browser_action": {"default_popup": "popup.html"},
         "background": {"scripts": ["config.js", "background.js"], "persistent": False},
-        "icons": {"48": "icon48.png", "128": "icon128.png"},
         "browser_specific_settings": {"gecko": {"id": "pydm-ultimate@extension"}},
     }
 
+    had_icons = True
     for ext_dir, manifest in [(CHROME_DIR, CHROME_MANIFEST), (FIREFOX_DIR, FIREFOX_MANIFEST)]:
         ext_dir.mkdir(parents=True, exist_ok=True)
-        generate_extension_icons(ext_dir)
+        icons_ok = generate_extension_icons(ext_dir)
+        had_icons = had_icons and icons_ok
+        if icons_ok:
+            if "icons" not in manifest:
+                manifest["icons"] = ({"16": "icon16.png", "48": "icon48.png",
+                                      "128": "icon128.png"} if manifest is CHROME_MANIFEST
+                                     else {"48": "icon48.png", "128": "icon128.png"})
+            target = manifest["action"] if "action" in manifest else manifest["browser_action"]
+            target.setdefault("default_icon", {"16": "icon16.png", "48": "icon48.png",
+                                               "128": "icon128.png"} if "action" in manifest
+                              else {"48": "icon48.png"})
         for old in ("content.js",):
             try:
                 (ext_dir / old).unlink()
@@ -177,5 +203,6 @@ chrome.downloads.onCreated.addListener(item => {
         (ext_dir / "background.js").write_text(BACKGROUND_JS, encoding="utf-8")
         (ext_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
-    logger.info(f"Extension générée: Chrome → {CHROME_DIR}, Firefox → {FIREFOX_DIR}")
-    return {"chrome": str(CHROME_DIR), "firefox": str(FIREFOX_DIR)}
+    logger.info("Extension générée: Chrome → %s, Firefox → %s%s", CHROME_DIR, FIREFOX_DIR,
+                "" if had_icons else " (sans icônes : Pillow absent)")
+    return {"chrome": str(CHROME_DIR), "firefox": str(FIREFOX_DIR), "icons": had_icons}

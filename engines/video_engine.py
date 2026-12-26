@@ -14,7 +14,6 @@ Réseaux sociaux passent désormais par le même DownloadManager que le reste.
 import glob
 import logging
 import os
-import re
 import shutil
 import threading
 from datetime import datetime
@@ -23,17 +22,17 @@ from typing import Callable, Dict, List, Optional
 
 import yt_dlp
 
+from constants import quality_height                      # noqa: F401 (ré-exporté)
 from models import DownloadItem, DownloadStatus
 from services import info_cache
 from services.youtube_utils import (
-    build_audio_format_selector, classify_error, parse_timecode,
-    validate_playlist_items,
+    build_audio_format_selector, classify_error, normalize_playlist_items,
+    parse_timecode,
 )
 from utils import free_space, remove_files
 
 logger = logging.getLogger("PyDM_Ultimate")
 
-_BEST_WORDS = {"", "best", "best available", "meilleure qualité", "meilleure", "max"}
 _AUDIO_CODECS = {"mp3", "m4a", "flac", "wav", "aac", "opus"}
 
 
@@ -50,15 +49,6 @@ class _QuietLogger:
 
 def has_ffmpeg() -> bool:
     return bool(shutil.which("ffmpeg"))
-
-
-def quality_height(quality: str) -> Optional[int]:
-    """'1080p (Full HD)' -> 1080 ; 'best' / 'Best Available' -> None."""
-    q = (quality or "").strip().lower()
-    if q in _BEST_WORDS:
-        return None
-    m = re.search(r"(\d{3,4})", q)
-    return int(m.group(1)) if m else None
 
 
 class VideoEngine:
@@ -163,8 +153,9 @@ class VideoEngine:
         }
         if is_playlist:
             opts["ignoreerrors"] = "only_download"
-            if item.playlist_items and validate_playlist_items(item.playlist_items):
-                opts["playlist_items"] = item.playlist_items
+            spec = normalize_playlist_items(item.playlist_items)
+            if spec:
+                opts["playlist_items"] = spec
 
         # Réseau / authentification
         proxy = self._o(item, "proxy", "proxy", "")

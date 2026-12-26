@@ -19,6 +19,7 @@ from utils import format_size
 
 _ROLE = Qt.ItemDataRole.UserRole
 _COLS = ["Fichier", "Plateforme", "Taille", "Date", "Catégorie", "Type", "URL"]
+_PAGE = 500          # lignes chargées par palier (recherche SQL paginée)
 
 
 class _Item(QTableWidgetItem):
@@ -40,6 +41,8 @@ class HistoryPage(QWidget):
         super().__init__(parent)
         self.manager = manager
         self._rows = []
+        self._limit = _PAGE
+        self._total = 0
         self._build_ui()
         manager.ui_event.connect(self._on_event)
         self.refresh()
@@ -56,6 +59,10 @@ class HistoryPage(QWidget):
         ctrl.addWidget(make_btn("🔄 Actualiser", "btn_secondary", self.refresh))
         ctrl.addWidget(make_btn("📊 Exporter CSV", "btn_secondary", self._export))
         ctrl.addWidget(make_btn("🗑 Effacer tout", "btn_danger", self._clear))
+        self.b_more = make_btn("⤓ Afficher plus", "btn_secondary", self._more,
+                               tip="Charger les lignes suivantes (recherche paginée)")
+        self.b_more.setVisible(False)
+        ctrl.addWidget(self.b_more)
         ctrl.addStretch()
         self.count_lbl = QLabel()
         self.count_lbl.setStyleSheet(f"color:{T('text2')}; font-size:11px;")
@@ -118,9 +125,8 @@ class HistoryPage(QWidget):
             self.refresh()
 
     def refresh(self, *_):
-        with self.manager._lock:
-            self._rows = list(self.manager.history)
-        self._fill()
+        """Recharge depuis SQLite (source de vérité, pas le cache mémoire)."""
+        self._load(reset=True)
 
     def _entry(self, row: int):
         it = self.table.item(row, 0)
@@ -130,17 +136,38 @@ class HistoryPage(QWidget):
         rows = self.table.selectionModel().selectedRows()
         return self._entry(rows[0].row()) if rows else None
 
+    # ── Requête ──────────────────────────────────────────────────
+
+    def _filters(self) -> dict:
+        """Filtres envoyés à SQLite (indexés) — plus de scan Python."""
+        return {
+            "query": self.search_input.text().strip(),
+            "type_filter": ("" if self.type_combo.currentIndex() == 0
+                            else self.type_combo.currentText()),
+            "category": ("" if self.cat_combo.currentIndex() == 0
+                         else self.cat_combo.currentText()),
+        }
+
+    def _load(self, reset: bool = False):
+        if reset:
+            self._limit = _PAGE
+        filters = self._filters()
+        self._total = self.manager.history_count(**filters)
+        self._rows = self.manager.search_history(limit=self._limit, **filters)
+        self._render()
+        self.b_more.setVisible(self._total > len(self._rows))
+
+    def _more(self):
+        self._limit += _PAGE
+        self._load()
+
     def _fill(self, *_):
-        text = self.search_input.text().strip().lower()
-        tsel = self.type_combo.currentText()
-        csel = self.cat_combo.currentText()
-        rows = [h for h in self._rows
-                if (not text or text in (h.get("filename") or "").lower() or text in (h.get("url") or "").lower())
-                and (self.type_combo.currentIndex() == 0 or (h.get("type") or "").upper() == tsel)
-                and (self.cat_combo.currentIndex() == 0 or h.get("category") == csel)]
+        self._load(reset=True)
+
+    def _render(self):
         self.table.setSortingEnabled(False)
-        self.table.setRowCount(len(rows))
-        for r, h in enumerate(rows):
+        self.table.setRowCount(len(self._rows))
+        for r, h in enumerate(self._rows):
             size = int(h.get("size") or 0)
             date_raw = h.get("date") or ""
             try:
@@ -150,16 +177,18 @@ class HistoryPage(QWidget):
             missing = bool(h.get("path")) and not os.path.exists(h["path"])
             name = _Item(("⚠ " if missing else "") + (h.get("filename") or ""))
             name.setData(_ROLE, h)
-            if missing:
-                name.setToolTip("Fichier absent du disque (déplacé ou supprimé)")
+            name.setToolTip("Fichier absent du disque (déplacé ou supprimé)" if missing
+                            else (h.get("path") or ""))
             cells = [name, _Item(h.get("platform") or "—"), _Item(format_size(size), size),
                      _Item(date_txt, date_raw), _Item(h.get("category") or "—"),
                      _Item(h.get("type") or "—"), _Item(h.get("url") or "")]
             for c, cell in enumerate(cells):
                 self.table.setItem(r, c, cell)
         self.table.setSortingEnabled(True)
-        total = sum(int(h.get("size") or 0) for h in rows)
-        self.count_lbl.setText(f"{len(rows)} entrée(s) · {format_size(total)}")
+        total_bytes = sum(int(h.get("size") or 0) for h in self._rows)
+        shown = f"{len(self._rows)} / {self._total}" if self._total > len(self._rows) \
+            else f"{len(self._rows)}"
+        self.count_lbl.setText(f"{shown} entrée(s) · {format_size(total_bytes)}")
         self._sel_changed()
 
     # ── Actions ──────────────────────────────────────────────────

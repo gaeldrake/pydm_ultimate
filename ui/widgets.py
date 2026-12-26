@@ -213,7 +213,8 @@ class DownloadCard(QFrame):
     def _menu(self, pos):
         it = self.item
         m = QMenu(self)
-        if it.status == DownloadStatus.COMPLETED:
+        is_file = bool(it.save_path) and os.path.isfile(it.save_path)
+        if it.status == DownloadStatus.COMPLETED and is_file:
             m.addAction("Ouvrir le fichier", lambda: self.open_file_requested.emit(it.id))
         m.addAction("Ouvrir le dossier", lambda: self.open_folder_requested.emit(it.id))
         m.addAction("Copier l'URL", lambda: QApplication.clipboard().setText(it.url))
@@ -223,8 +224,9 @@ class DownloadCard(QFrame):
         if it.status in (DownloadStatus.PAUSED, DownloadStatus.FAILED):
             m.addAction("Reprendre / Réessayer", lambda: self.resume_requested.emit(it.id))
         m.addAction("Retirer de la liste", lambda: self.remove_requested.emit(it.id))
-        if it.status == DownloadStatus.COMPLETED:
-            m.addAction("Retirer et supprimer le fichier", lambda: self.delete_file_requested.emit(it.id))
+        if it.status == DownloadStatus.COMPLETED and is_file:
+            m.addAction("Retirer et supprimer le fichier",
+                        lambda: self.delete_file_requested.emit(it.id))
         m.exec(self.mapToGlobal(pos))
 
     # ── Affichage ────────────────────────────────────────────────
@@ -263,7 +265,10 @@ class DownloadCard(QFrame):
 
         self.pause_btn.setVisible(it.is_active or it.status == DownloadStatus.QUEUED)
         self.resume_btn.setVisible(it.status in (DownloadStatus.PAUSED, DownloadStatus.FAILED))
-        self.file_btn.setVisible(it.status == DownloadStatus.COMPLETED)
+        # Une playlist terminée pointe un DOSSIER : « Ouvrir le fichier » n'a
+        # pas de sens (et « supprimer le fichier » ne doit jamais viser un dir).
+        self.file_btn.setVisible(it.status == DownloadStatus.COMPLETED
+                                 and bool(it.save_path) and os.path.isfile(it.save_path))
 
         # Message : erreur / compte à rebours du retry / avertissement
         msg, col = "", T("error")

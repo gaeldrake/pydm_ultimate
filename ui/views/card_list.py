@@ -7,10 +7,10 @@ import time
 from typing import Callable, Dict
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import QFrame, QLabel, QMessageBox, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QFrame, QLabel, QMessageBox, QScrollArea,
+                               QSizePolicy, QVBoxLayout, QWidget)
 
 from models import DownloadStatus
-from themes import T
 from ui.widgets import DownloadCard, open_item_file, open_item_folder
 
 
@@ -29,10 +29,13 @@ class CardList(QScrollArea):
         self._lay.setContentsMargins(0, 0, 0, 0)
         self._lay.setSpacing(8)
         self._empty = QLabel(empty_text)
+        self._empty.setObjectName("empty_hint")
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self._empty.setWordWrap(True)
-        self._empty.setStyleSheet(f"color:{T('text3')}; padding:20px;")
-        self._lay.addWidget(self._empty)
+        self._empty.setContentsMargins(24, 24, 24, 24)
+        self._empty.setMinimumHeight(120)
+        self._empty.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._lay.addWidget(self._empty, 1)
         self._lay.addStretch()
         self.setWidget(body)
         manager.ui_event.connect(self._on_event)

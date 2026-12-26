@@ -1,14 +1,16 @@
-"""
-PyDM Ultimate v4.2 — Page YouTube Pro
-Les téléchargements passent par le DownloadManager (file unique, pause/reprise,
-historique, retry, dashboard…). Les options sont dynamiques selon le type choisi.
+"""Écran YouTube — analyse des liens puis téléchargement via le gestionnaire.
+
+Deux colonnes : à gauche la file d'analyse (URLs, playlist, tableau des liens),
+à droite les options (type, qualité, format, sous-titres…) et les
+téléchargements en cours. Les options se recalculent selon le type choisi.
 """
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QFormLayout, QGroupBox,
-    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox,
-    QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
+    QAbstractItemView, QCheckBox, QFileDialog, QFrame, QHBoxLayout,
+    QHeaderView, QLabel, QLineEdit, QMessageBox, QTableWidget, QTableWidgetItem,
+    QTextEdit, QVBoxLayout, QWidget,
 )
 
 from constants import (AUDIO_FORMATS, AUDIO_QUALITIES, VIDEO_FORMATS,
@@ -16,9 +18,10 @@ from constants import (AUDIO_FORMATS, AUDIO_QUALITIES, VIDEO_FORMATS,
 from managers.link_queue import link_queue
 from models import DownloadType, LinkStatus
 from services.youtube_utils import parse_timecode, validate_playlist_items
-from themes import T
 from ui.card_list import CardList
-from ui.widgets import DropZone, make_btn
+from themes import T
+from ui.components import (DropZone, EmptyState, PageHeader, PathField, SelectField,
+                           UrlBar, button, form_layout, section_label)
 from utils import extract_urls, format_duration, fmt_views
 
 _VIDEO_QUALITIES = VIDEO_QUALITIES      # source unique : constants.py
@@ -26,8 +29,8 @@ _VIDEO_FORMATS = VIDEO_FORMATS
 _AUDIO_FORMATS = AUDIO_FORMATS
 _AUDIO_QUALITIES = AUDIO_QUALITIES
 _LOSSLESS = {"FLAC", "WAV"}
-_STATUS = {LinkStatus.PENDING: "⏳ En attente", LinkStatus.PROCESSING: "🔄 Analyse…",
-           LinkStatus.AVAILABLE: "✅ Prêt", LinkStatus.FAILED: "❌ Échec"}
+_STATUS = {LinkStatus.PENDING: "En attente", LinkStatus.PROCESSING: "Analyse…",
+           LinkStatus.AVAILABLE: "Prêt", LinkStatus.FAILED: "Échec"}
 
 
 class YouTubePage(QWidget):
@@ -46,32 +49,41 @@ class YouTubePage(QWidget):
     # ── Construction ─────────────────────────────────────────────
 
     def _build_ui(self):
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(16)
+        self.setObjectName("page")
+        page = QVBoxLayout(self)
+        page.setContentsMargins(24, 20, 24, 16)
+        page.setSpacing(12)
 
-        left = QWidget()
+        head = PageHeader(
+            "YouTube",
+            "Vidéos, Shorts, playlists et chaînes — les liens sont analysés avant "
+            "le téléchargement.", icon_name="play")
+        page.addWidget(head)
+
+        body = QHBoxLayout()
+        body.setSpacing(16)
+
+        # ── Colonne gauche : saisie + file d'analyse ───────────────
+        left = QFrame()
+        left.setObjectName("panel")
         ll = QVBoxLayout(left)
-        ll.setContentsMargins(0, 0, 0, 0)
-        ll.setSpacing(8)
-        title = QLabel("▶ YouTube Downloader Pro")
-        title.setObjectName("page_title")
-        ll.addWidget(title)
-        sub = QLabel("Vidéos, Shorts, playlists, chaînes. Les liens sont analysés avant le téléchargement.")
-        sub.setStyleSheet(f"color:{T('text2')}; font-size:11px;")
-        ll.addWidget(sub)
+        ll.setContentsMargins(16, 16, 16, 16)
+        ll.setSpacing(10)
 
+        ll.addWidget(section_label("LIENS À ANALYSER"))
         row = QHBoxLayout()
-        self.url_input = QLineEdit()
-        self.url_input.setPlaceholderText("https://www.youtube.com/watch?v=…")
-        self.url_input.setClearButtonEnabled(True)
+        row.setSpacing(8)
+        self.url_input = UrlBar("https://www.youtube.com/watch?v=…")
+        self.url_input.setMinimumHeight(38)
         self.url_input.returnPressed.connect(self._add_url)
-        row.addWidget(self.url_input)
-        row.addWidget(make_btn("➕ Ajouter", "btn_primary", self._add_url))
-        row.addWidget(make_btn("📋 Coller", "btn_secondary", self._paste, tip="Ajouter les URLs du presse-papiers"))
+        row.addWidget(self.url_input, 1)
+        row.addWidget(button("Ajouter", "primary", self._add_url, icon_name="plus"))
+        row.addWidget(button("Coller", "secondary", self._paste,
+                             tip="Ajouter les URLs du presse-papiers", icon_name="copy"))
         ll.addLayout(row)
 
-        dz = DropZone()
+        dz = DropZone(text="Glissez-déposez des liens YouTube ici")
+        dz.setFixedHeight(44)
         dz.urls_dropped.connect(self._add_urls)
         ll.addWidget(dz)
 
@@ -80,106 +92,140 @@ class YouTubePage(QWidget):
         self.bulk_area.setFixedHeight(64)
         self.bulk_area.setAcceptRichText(False)
         ll.addWidget(self.bulk_area)
-        ll.addWidget(make_btn("➕ Ajouter toutes les URLs", "btn_secondary", self._add_bulk))
+        bulk_row = QHBoxLayout()
+        bulk_row.setSpacing(8)
+        bulk_hint = QLabel("Une URL par ligne")
+        bulk_hint.setObjectName("hint")
+        bulk_row.addWidget(bulk_hint)
+        bulk_row.addStretch(1)
+        bulk_row.addWidget(button("Ajouter toutes les URLs", "secondary", self._add_bulk,
+                                  icon_name="list", compact=True))
+        ll.addLayout(bulk_row)
 
         self.link_table = QTableWidget(0, 6)
-        self.link_table.setHorizontalHeaderLabels(["✓", "Titre", "Durée", "Vues", "Statut", ""])
+        self.link_table.setHorizontalHeaderLabels(
+            ["", "Titre", "Durée", "Vues", "Statut", ""])
         hh = self.link_table.horizontalHeader()
         hh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         for c in (0, 2, 3, 4, 5):
             hh.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
         self.link_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.link_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.link_table.setAlternatingRowColors(True)
+        self.link_table.setAlternatingRowColors(False)
         self.link_table.verticalHeader().setVisible(False)
+        self.link_table.setShowGrid(False)
         self.link_table.itemChanged.connect(self._on_item_changed)
         self.link_table.cellClicked.connect(self._cell_clicked)
         ll.addWidget(self.link_table, 1)
+        self.link_empty = EmptyState(
+            "play", "Aucun lien analysé",
+            "Collez une URL YouTube ci-dessus : le titre, la durée et les vues "
+            "apparaissent ici avant le téléchargement.")
+        self.link_empty.setVisible(False)
+        ll.addWidget(self.link_empty, 1)
 
         ctrl = QHBoxLayout()
-        ctrl.addWidget(make_btn("☑ Tout", "btn_secondary", lambda: self._select_all(True), tip="Tout cocher"))
-        ctrl.addWidget(make_btn("☐ Rien", "btn_secondary", lambda: self._select_all(False), tip="Tout décocher"))
-        ctrl.addWidget(make_btn("🔄 Réessayer", "btn_secondary", link_queue.retry_all_failed, tip="Relancer l'analyse des liens en échec"))
-        ctrl.addWidget(make_btn("✕ Retirer", "btn_secondary", self._remove_selected,
-                                tip="Retire les lignes sélectionnées du tableau"))
-        ctrl.addWidget(make_btn("🗑 Vider", "btn_secondary", link_queue.clear_all))
-        ctrl.addStretch()
+        ctrl.setSpacing(6)
+        ctrl.addWidget(button("Tout", "ghost", lambda: self._select_all(True),
+                              tip="Tout cocher", icon_name="check"))
+        ctrl.addWidget(button("Rien", "ghost", lambda: self._select_all(False),
+                              tip="Tout décocher", icon_name="x"))
+        ctrl.addWidget(button("Réessayer", "ghost", link_queue.retry_all_failed,
+                              tip="Relancer l'analyse des liens en échec",
+                              icon_name="refresh"))
+        ctrl.addWidget(button("Retirer", "ghost", self._remove_selected,
+                              tip="Retirer les lignes sélectionnées", icon_name="trash"))
+        ctrl.addWidget(button("Vider", "ghost", link_queue.clear_all,
+                              tip="Vider la file d'analyse", icon_name="trash"))
+        ctrl.addStretch(1)
         self.link_stats_lbl = QLabel()
-        self.link_stats_lbl.setStyleSheet(f"color:{T('text2')}; font-size:11px;")
+        self.link_stats_lbl.setObjectName("label_meta")
         ctrl.addWidget(self.link_stats_lbl)
         ll.addLayout(ctrl)
-        layout.addWidget(left, 6)
+        body.addWidget(left, 7)
 
-        right = QWidget()
+        # ── Colonne droite : options + téléchargements en cours ────
+        right = QFrame()
+        right.setObjectName("panel")
         rl = QVBoxLayout(right)
-        rl.setContentsMargins(0, 0, 0, 0)
-        rl.setSpacing(8)
+        rl.setContentsMargins(16, 16, 16, 16)
+        rl.setSpacing(10)
 
-        g = QGroupBox("Options de téléchargement")
-        f = QFormLayout(g)
-        self.type_combo = QComboBox()
-        self.type_combo.addItems(["Vidéo", "Audio seulement"])
+        rl.addWidget(section_label("OPTIONS DE TÉLÉCHARGEMENT"))
+        form = form_layout()
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
+        form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(8)
+        self.type_combo = SelectField(width=150, items=["Vidéo", "Audio seulement"])
         self.type_combo.currentIndexChanged.connect(self._on_type_changed)
-        f.addRow("Type :", self.type_combo)
-        self.quality_combo = QComboBox()
-        self.quality_combo.addItems(_VIDEO_QUALITIES)
+        form.addRow("Type", self.type_combo)
+        self.quality_combo = SelectField(width=170, items=_VIDEO_QUALITIES)
         self.quality_combo.currentIndexChanged.connect(self._persist)
-        f.addRow("Qualité vidéo :", self.quality_combo)
-        self.audio_q_combo = QComboBox()
-        self.audio_q_combo.addItems(_AUDIO_QUALITIES)
+        form.addRow("Qualité vidéo", self.quality_combo)
+        self.audio_q_combo = SelectField(width=150, items=_AUDIO_QUALITIES)
         self.audio_q_combo.currentIndexChanged.connect(self._persist)
-        f.addRow("Qualité audio :", self.audio_q_combo)
-        self.format_combo = QComboBox()
+        form.addRow("Qualité audio", self.audio_q_combo)
+        self.format_combo = SelectField(width=120)
         self.format_combo.currentIndexChanged.connect(self._on_format_changed)
-        f.addRow("Format :", self.format_combo)
+        form.addRow("Format", self.format_combo)
 
         self.save_path_input = QLineEdit()
-        self.save_path_input.setPlaceholderText("Dossier par défaut (Paramètres)")
-        sp = QHBoxLayout()
-        sp.addWidget(self.save_path_input)
-        sp.addWidget(make_btn("📂", "btn_secondary", self._browse_save, tip="Choisir un dossier"))
-        sw = QWidget(); sw.setLayout(sp); sp.setContentsMargins(0, 0, 0, 0)
-        f.addRow("Dossier :", sw)
+        self._save_field = PathField(on_browse=self._browse_save,
+                                     placeholder="Dossier par défaut")
+        self.save_path_input = self._save_field.line
+        form.addRow("Dossier", self._save_field)
 
         self.playlist_items = QLineEdit()
-        self.playlist_items.setPlaceholderText("ex : 1-3,5  (vide = toute la playlist)")
-        f.addRow("Éléments de playlist :", self.playlist_items)
+        self.playlist_items.setPlaceholderText("ex : 1-3,5 (vide = tout)")
+        form.addRow("Playlist", self.playlist_items)
         clip = QHBoxLayout()
-        self.clip_start = QLineEdit(); self.clip_start.setPlaceholderText("début 0:30")
-        self.clip_end = QLineEdit(); self.clip_end.setPlaceholderText("fin 1:45")
-        clip.addWidget(self.clip_start); clip.addWidget(self.clip_end)
-        cw = QWidget(); cw.setLayout(clip); clip.setContentsMargins(0, 0, 0, 0)
-        f.addRow("Extrait (optionnel) :", cw)
+        clip.setSpacing(8)
+        self.clip_start = QLineEdit()
+        self.clip_start.setPlaceholderText("début 0:30")
+        self.clip_end = QLineEdit()
+        self.clip_end.setPlaceholderText("fin 1:45")
+        clip.addWidget(self.clip_start)
+        clip.addWidget(self.clip_end)
+        cw = QWidget()
+        cw.setLayout(clip)
+        clip.setContentsMargins(0, 0, 0, 0)
+        form.addRow("Extrait", cw)
 
         self.sponsor_chk = QCheckBox("Supprimer les sponsors (SponsorBlock)")
         self.thumb_chk = QCheckBox("Intégrer la miniature")
         self.subs_chk = QCheckBox("Télécharger les sous-titres (.srt)")
-        self.sub_lang = QComboBox()
+        self.sub_lang = SelectField(width=110)
         self.sub_lang.setEditable(True)
-        self.sub_lang.addItems(["en", "fr", "es", "de", "it", "pt", "ar", "ja", "ko", "ru", "zh"])
+        self.sub_lang.addItems(["en", "fr", "es", "de", "it", "pt", "ar", "ja", "ko",
+                                "ru", "zh"])
         self.pl_folder_chk = QCheckBox("Un dossier par playlist")
         for w in (self.sponsor_chk, self.thumb_chk, self.subs_chk, self.pl_folder_chk):
             w.toggled.connect(self._on_toggle)
-            f.addRow("", w)
+            form.addRow(w)
         self.sub_lang.currentTextChanged.connect(self._persist)
-        f.addRow("Langue des sous-titres :", self.sub_lang)
-        rl.addWidget(g)
+        form.addRow("Sous-titres", self.sub_lang)
+        rl.addLayout(form)
 
-        self.dl_btn = make_btn("⬇ Télécharger la sélection", "btn_primary", self._download_selected)
+        self.dl_btn = button("Télécharger la sélection", "primary",
+                             self._download_selected, icon_name="download",
+                             tip="Lancer le téléchargement des liens cochés")
         self.dl_btn.setMinimumHeight(38)
         rl.addWidget(self.dl_btn)
 
-        lbl = QLabel("TÉLÉCHARGEMENTS EN COURS")
-        lbl.setObjectName("section_label")
-        rl.addWidget(lbl)
+        rl.addWidget(section_label("EN COURS"))
         self.cards = CardList(
             self.manager,
             lambda i: i.download_type == DownloadType.VIDEO and i.status.name != "COMPLETED"
             and (i.platform == "youtube" or i.options.get("origin") == "youtube"),
-            "Aucun téléchargement YouTube en cours.\nLes terminés sont dans « Téléchargements » et « Historique ».")
+            "Aucun téléchargement YouTube en cours.\nLes terminés sont dans "
+            "« Téléchargements » et « Historique ».")
         self.cards.message.connect(self.link_stats_lbl.setText)
         rl.addWidget(self.cards, 1)
-        layout.addWidget(right, 4)
+        body.addWidget(right, 5)
+
+        page.addLayout(body, 1)
 
     # ── Options ──────────────────────────────────────────────────
 
@@ -334,7 +380,7 @@ class YouTubePage(QWidget):
             t.setItem(r, 0, chk)
             title = l.title or l.url
             if l.is_playlist and l.playlist_count:
-                title = f"📚 {title}  ({l.playlist_count} vidéos)"
+                title = f"{title}  —  playlist de {l.playlist_count} vidéos"
             ti = QTableWidgetItem(title)
             ti.setData(Qt.ItemDataRole.UserRole, l.video_id)
             ti.setToolTip(f"{l.url}\n{l.channel}" if l.channel else l.url)
@@ -342,15 +388,24 @@ class YouTubePage(QWidget):
             t.setItem(r, 2, QTableWidgetItem(format_duration(l.duration) if l.duration else "—"))
             t.setItem(r, 3, QTableWidgetItem(fmt_views(l.views) if l.views else "—"))
             st = QTableWidgetItem(_STATUS.get(l.status, "?"))
-            if l.status == LinkStatus.FAILED:
+            st.setForeground(QColor({
+                LinkStatus.PENDING: T("text2"), LinkStatus.PROCESSING: T("info"),
+                LinkStatus.AVAILABLE: T("success"), LinkStatus.FAILED: T("error"),
+            }.get(l.status, T("text2"))))
+            if l.status == LinkStatus.FAILED and l.error:
                 st.setToolTip(l.error)
+                st.setText("Échec — voir le détail")
             t.setItem(r, 4, st)
             rm = QTableWidgetItem("✕")
             rm.setToolTip("Retirer ce lien")
             t.setItem(r, 5, rm)
         self._filling = False
+        self.link_table.setVisible(bool(links))
+        self.link_empty.setVisible(not links)
         c = link_queue.counts()
-        self.link_stats_lbl.setText(f"⏳ {c['pending']} · ✅ {c['available']} · ❌ {c['failed']}")
+        self.link_stats_lbl.setText(f"{c['available']} prêtes · {c['pending']} en attente")
+        self.link_stats_lbl.setToolTip(f"{c['available']} liens prêts, {c['pending']} en "
+                                       f"attente d'analyse, {c['failed']} en échec")
         self._update_option_state()
         self.dl_btn.setEnabled(c["available"] > 0)
 

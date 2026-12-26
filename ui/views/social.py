@@ -1,6 +1,7 @@
-"""
-PyDM Ultimate v4.2 — Page Réseaux sociaux (Pinterest, Instagram, Facebook, TikTok)
-Téléchargements via le DownloadManager (pause/reprise, historique, retry).
+"""Écran Réseaux sociaux (Pinterest, Instagram, Facebook, TikTok).
+
+Un onglet par plateforme, un panneau par étape (URL → options → action), puis la
+liste des téléchargements en cours. Tout passe par `DownloadManager`.
 """
 
 import threading
@@ -8,15 +9,16 @@ import threading
 import yt_dlp
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit,
+    QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel,
     QMessageBox, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from constants import VIDEO_QUALITIES
 from models import DownloadType
-from themes import T
+from themes import T, icon
 from ui.card_list import CardList
-from ui.widgets import DropZone, make_btn
+from ui.components import (DropZone, PageHeader, PathField, SelectField, UrlBar,
+                           button, form_layout, section_label)
 from utils import detect_platform, extract_urls, format_duration, friendly_error
 
 _QUALITY = [(label, label) for label in VIDEO_QUALITIES]
@@ -25,10 +27,10 @@ _SOCIAL = ("pinterest", "instagram", "facebook", "tiktok")
 
 class SocialMediaPage(QWidget):
     PLATFORMS = {
-        "Pinterest": {"icon": "📌", "key": "pinterest_output_dir"},
-        "Instagram": {"icon": "📸", "key": "ig_output_dir"},
-        "Facebook":  {"icon": "👤", "key": "fb_output_dir"},
-        "TikTok":    {"icon": "🎵", "key": "tiktok_output_dir"},
+        "Pinterest": {"icon": "link",  "key": "pinterest_output_dir"},
+        "Instagram": {"icon": "window", "key": "ig_output_dir"},
+        "Facebook":  {"icon": "globe", "key": "fb_output_dir"},
+        "TikTok":    {"icon": "music", "key": "tiktok_output_dir"},
     }
     _info_ready = Signal(str, str)       # plateforme, texte (thread → UI)
 
@@ -43,97 +45,120 @@ class SocialMediaPage(QWidget):
     # ── Construction ─────────────────────────────────────────────
 
     def _build_ui(self):
+        self.setObjectName("page")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(10)
-        title = QLabel("📲 Réseaux sociaux")
-        title.setObjectName("page_title")
-        layout.addWidget(title)
-        sub = QLabel("Pinterest • Instagram • Facebook • TikTok — propulsé par yt-dlp")
-        sub.setStyleSheet(f"color:{T('text2')}; font-size:11px;")
-        layout.addWidget(sub)
+        layout.setContentsMargins(24, 20, 24, 16)
+        layout.setSpacing(12)
+
+        layout.addWidget(PageHeader(
+            "Réseaux sociaux",
+            "Pinterest · Instagram · Facebook · TikTok — propulsé par yt-dlp",
+            icon_name="globe"))
 
         self.tabs = QTabWidget()
         for name, info in self.PLATFORMS.items():
-            self.tabs.addTab(self._build_tab(name), f"{info['icon']} {name}")
-        layout.addWidget(self.tabs)
+            self.tabs.addTab(self._build_tab(name), name)
+            self.tabs.setTabIcon(self.tabs.count() - 1,
+                                 icon(info["icon"], T("text2"), 16))
+        layout.addWidget(self.tabs, 3)
 
-        lbl = QLabel("TÉLÉCHARGEMENTS")
-        lbl.setObjectName("section_label")
-        layout.addWidget(lbl)
+        head = QHBoxLayout()
+        head.addWidget(section_label("TÉLÉCHARGEMENTS"))
+        head.addStretch(1)
+        self.status_lbl = QLabel()
+        self.status_lbl.setObjectName("label_meta")
+        head.addWidget(self.status_lbl)
+        layout.addLayout(head)
+
         self.cards = CardList(
             self.manager,
             lambda i: i.download_type == DownloadType.VIDEO and (
                 i.platform in _SOCIAL or i.options.get("origin") == "social"),
-            "Aucun téléchargement de réseau social.")
-        layout.addWidget(self.cards, 1)
+            "Aucun téléchargement de réseau social pour l'instant.")
+        cards_panel = QFrame()
+        cards_panel.setObjectName("panel")
+        cp = QVBoxLayout(cards_panel)
+        cp.setContentsMargins(12, 12, 12, 12)
+        cp.setSpacing(0)
+        cp.addWidget(self.cards, 1)
+        layout.addWidget(cards_panel, 4)
+        self.cards.message.connect(self.status_lbl.setText)
 
         ctrl = QHBoxLayout()
-        ctrl.addWidget(make_btn("🧹 Retirer les terminés", "btn_secondary", self._clear_completed))
-        ctrl.addStretch()
-        self.status_lbl = QLabel()
-        self.status_lbl.setStyleSheet(f"color:{T('text2')}; font-size:11px;")
-        ctrl.addWidget(self.status_lbl)
+        ctrl.addWidget(button("Retirer les terminés", "ghost", self._clear_completed,
+                              icon_name="trash",
+                              tip="Retire de cette liste les téléchargements terminés"))
+        ctrl.addStretch(1)
         layout.addLayout(ctrl)
-        self.cards.message.connect(self.status_lbl.setText)
 
     def _build_tab(self, name: str) -> QWidget:
         info = self.PLATFORMS[name]
         w = QWidget()
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(12, 12, 12, 12)
-        lay.setSpacing(8)
+        lay.setContentsMargins(0, 12, 0, 0)
+        lay.setSpacing(12)
         ui = {}
 
-        row = QHBoxLayout()
-        ui["url"] = QLineEdit()
-        ui["url"].setPlaceholderText(f"URL {name}…")
-        ui["url"].setClearButtonEnabled(True)
-        ui["url"].returnPressed.connect(lambda n=name: self._download(n))
-        row.addWidget(ui["url"])
-        row.addWidget(make_btn("🔍 Analyser", "btn_secondary", lambda _=False, n=name: self._analyze(n),
-                               tip="Affiche le titre, la durée et l'auteur"))
-        lay.addLayout(row)
+        panel = QFrame()
+        panel.setObjectName("panel")
+        pl = QVBoxLayout(panel)
+        pl.setContentsMargins(16, 16, 16, 16)
+        pl.setSpacing(10)
 
-        dz = DropZone()
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        ui["url"] = UrlBar(f"URL {name}…")
+        ui["url"].setMinimumHeight(38)
+        ui["url"].returnPressed.connect(lambda n=name: self._download(n))
+        row.addWidget(ui["url"], 1)
+        row.addWidget(button("Analyser", "secondary", lambda _=False, n=name: self._analyze(n),
+                             tip="Affiche le titre, la durée et l'auteur",
+                             icon_name="search"))
+        pl.addLayout(row)
+
+        dz = DropZone(text=f"Glissez une URL {name} ici")
+        dz.setFixedHeight(44)
         dz.urls_dropped.connect(lambda urls, n=name: self._dropped(n, urls))
-        lay.addWidget(dz)
+        pl.addWidget(dz)
 
         ui["info"] = QLabel(f"Collez une URL {name} puis « Analyser » ou « Télécharger ».")
         ui["info"].setWordWrap(True)
-        ui["info"].setStyleSheet(f"color:{T('text2')}; font-size:12px; padding:4px;")
-        lay.addWidget(ui["info"])
+        ui["info"].setObjectName("label_meta")
+        pl.addWidget(ui["info"])
 
         opts = QHBoxLayout()
-        opts.addWidget(QLabel("Qualité :"))
-        ui["quality"] = QComboBox()
-        for label, _ in _QUALITY:
-            ui["quality"].addItem(label)
+        opts.setSpacing(8)
+        ui["quality"] = SelectField(width=200,
+                                    items=[(label, label) for label in VIDEO_QUALITIES])
         opts.addWidget(ui["quality"])
         ui["audio"] = QCheckBox("Audio seulement (MP3)")
         ui["audio"].toggled.connect(lambda on, q=ui["quality"]: q.setEnabled(not on))
         opts.addWidget(ui["audio"])
-        opts.addStretch()
-        lay.addLayout(opts)
+        opts.addStretch(1)
+        pl.addLayout(opts)
 
-        d = QHBoxLayout()
-        d.addWidget(QLabel("Dossier :"))
-        ui["dir"] = QLineEdit(self.config.get(info["key"], self.config.get("download_directory")))
-        d.addWidget(ui["dir"], 1)
-        d.addWidget(make_btn("📂", "btn_secondary", lambda _=False, n=name: self._browse(n), tip="Choisir un dossier"))
-        lay.addLayout(d)
+        form = form_layout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(8)
+        ui["dir"] = PathField(on_browse=lambda _=False, n=name: self._browse(n),
+                              placeholder="Dossier de destination…")
+        ui["dir"].setText(self.config.get(info["key"],
+                                          self.config.get("download_directory")))
+        form.addRow("Dossier", ui["dir"])
+        ui["cookies"] = PathField(on_browse=lambda _=False, n=name: self._browse_cookies(n),
+                                  placeholder="Fichier cookies (contenu privé) — optionnel")
+        ui["cookies"].setText(self.config.get("cookie_file", ""))
+        form.addRow("Cookies", ui["cookies"])
+        pl.addLayout(form)
 
-        p = QHBoxLayout()
-        p.addWidget(QLabel("Cookies :"))
-        ui["cookies"] = QLineEdit(self.config.get("cookie_file", ""))
-        ui["cookies"].setPlaceholderText("Fichier cookies (contenu privé) — optionnel")
-        p.addWidget(ui["cookies"], 1)
-        p.addWidget(make_btn("📂", "btn_secondary", lambda _=False, n=name: self._browse_cookies(n)))
-        lay.addLayout(p)
-
-        btn = make_btn(f"⬇ Télécharger depuis {name}", "btn_primary", lambda _=False, n=name: self._download(n))
+        btn = button(f"Télécharger depuis {name}", "primary",
+                     lambda _=False, n=name: self._download(n), icon_name="download")
         btn.setMinimumHeight(38)
-        lay.addWidget(btn)
+        pl.addWidget(btn)
+        lay.addWidget(panel)
+        lay.addStretch(1)
+
         self._tabs[name] = ui
         return w
 

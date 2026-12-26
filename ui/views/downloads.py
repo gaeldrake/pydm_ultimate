@@ -1,27 +1,30 @@
-"""
-PyDM Ultimate v4.2 — Page Téléchargements
-Cartes gérées de façon incrémentale (pas de reconstruction complète),
-filtre + recherche en direct, ajout multi-URLs, aperçu des doublons.
+"""Écran Téléchargements — l'action principale de l'application.
+
+Structure : en-tête (titre + recherche/filtre) → bloc d'action (« hero » :
+barre d'URL pleine largeur, qualité, coller) → barre d'actions secondaires →
+zone de dépôt discrète → liste de cartes → pied de page (état + statistiques).
+
+Cartes gérées de façon incrémentale (aucune reconstruction complète) ; la
+logique métier reste dans `DownloadManager`.
 """
 
 import os
 import time
 from typing import Dict, List
 
-from PySide6.QtCore import Qt, QTimer, QUrl
+from PySide6.QtCore import QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QMessageBox, QScrollArea, QVBoxLayout, QWidget,
+    QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QScrollArea,
+    QVBoxLayout, QWidget,
 )
 
 from constants import VIDEO_QUALITIES
 from models import DownloadStatus
-from themes import T
-from ui.widgets import (
-    DownloadCard, DropZone, make_btn, open_item_file, open_item_folder,
-    urls_from_mime,
-)
+from ui.components import (DownloadCard, DropZone, EmptyState, PageHeader,
+                           SearchField, SelectField, UrlBar, button, icon_button)
+from ui.components.dropzone import urls_from_mime
+from ui.widgets import open_item_file, open_item_folder
 from utils import detect_category, detect_filename, detect_platform, extract_urls, format_speed, is_valid_url
 
 # Liste commune (constants.py) + l'option audio spécifique à cette page.
@@ -38,6 +41,9 @@ _VIDEO_PLATFORMS = ("youtube", "facebook", "pinterest", "instagram", "tiktok")
 
 
 class DownloadsPage(QWidget):
+    # (type, message) → notification non bloquante gérée par la fenêtre.
+    notify = Signal(str, str)
+
     def __init__(self, manager, config, parent=None):
         super().__init__(parent)
         self.manager = manager
@@ -50,103 +56,135 @@ class DownloadsPage(QWidget):
     # ── Construction ─────────────────────────────────────────────
 
     def _build_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        self.setObjectName("page")
+        self.setAcceptDrops(True)
+        page = QVBoxLayout(self)
+        page.setContentsMargins(0, 0, 0, 0)
+        page.setSpacing(0)
 
-        toolbar = QFrame()
-        toolbar.setObjectName("card")
-        toolbar.setFixedHeight(60)
-        tbl = QHBoxLayout(toolbar)
-        tbl.setContentsMargins(16, 8, 16, 8)
-        title = QLabel("📥 Téléchargements")
-        title.setObjectName("page_title")
-        tbl.addWidget(title)
-        tbl.addStretch()
-
-        self.url_input = QLineEdit()
-        self.url_input.setPlaceholderText("Coller une ou plusieurs URLs…")
-        self.url_input.setMinimumWidth(300)
-        self.url_input.setClearButtonEnabled(True)
-        self.url_input.returnPressed.connect(self._add_from_input)
-        self.url_input.textChanged.connect(self._on_url_changed)
-        tbl.addWidget(self.url_input)
-
-        self.quality_combo = QComboBox()
-        for label, _ in _QUALITY:
-            self.quality_combo.addItem(label)
-        tbl.addWidget(self.quality_combo)
-
-        self.add_btn = make_btn("➕ Ajouter", "btn_primary", self._add_from_input,
-                                tip="Ajouter à la file (Ctrl+N)")
-        self.add_btn.setShortcut(QKeySequence("Ctrl+N"))
-        tbl.addWidget(self.add_btn)
-        tbl.addWidget(make_btn("📋 Coller", "btn_secondary", self._paste_url,
-                               tip="Ajouter l'URL du presse-papiers"))
-        tbl.addWidget(make_btn("📁", "btn_secondary", self._open_download_dir,
-                               tip="Ouvrir le dossier de téléchargement"))
-        layout.addWidget(toolbar)
-
-        drop_wrap = QWidget()
-        dl = QHBoxLayout(drop_wrap)
-        dl.setContentsMargins(16, 6, 16, 0)
-        self._drop_zone = DropZone()
-        self._drop_zone.urls_dropped.connect(self.add_urls)
-        dl.addWidget(self._drop_zone)
-        layout.addWidget(drop_wrap)
-
-        ctrl = QWidget()
-        ctrl.setFixedHeight(46)
-        cl = QHBoxLayout(ctrl)
-        cl.setContentsMargins(16, 4, 16, 4)
-        cl.setSpacing(8)
-        cl.addWidget(make_btn("▶ Reprendre tout", "btn_secondary", self.manager.resume_all,
-                              tip="Reprendre tous les téléchargements en pause"))
-        cl.addWidget(make_btn("⏸ Pause tout", "btn_secondary", self.manager.pause_all))
-        cl.addWidget(make_btn("🔁 Réessayer", "btn_secondary", self.manager.retry_failed))
-        cl.addWidget(make_btn("🧹 Nettoyer", "btn_secondary", self.manager.clear_completed,
-                              tip="Retire les téléchargements terminés de la liste (fichiers conservés)"))
-        cl.addWidget(make_btn("📊 Export CSV", "btn_secondary", self._export_csv))
-        cl.addStretch()
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("🔎 Filtrer…")
-        self.search.setClearButtonEnabled(True)
-        self.search.setFixedWidth(180)
+        # ── En-tête : titre + recherche + filtre ─────────────────────
+        head_wrap = QWidget()
+        head = QVBoxLayout(head_wrap)
+        head.setContentsMargins(24, 20, 24, 12)
+        head.setSpacing(0)
+        self.header = PageHeader("Téléchargements", "", icon_name="download")
+        self.search = SearchField("Rechercher un fichier ou une URL…", width=210)
         self.search.textChanged.connect(self._apply_filter)
-        cl.addWidget(self.search)
-        self.filter_combo = QComboBox()
+        self.filter_combo = SelectField(width=150)
         for label, _ in _FILTERS:
             self.filter_combo.addItem(label)
         self.filter_combo.currentIndexChanged.connect(self._apply_filter)
-        cl.addWidget(self.filter_combo)
-        layout.addWidget(ctrl)
+        self.header.add_action(self.search)
+        self.header.add_action(self.filter_combo)
+        head.addWidget(self.header)
+        page.addWidget(head_wrap)
 
+        # ── Action principale : une seule zone, pleine largeur ──────
+        hero = QFrame()
+        hero.setObjectName("hero")
+        hv = QVBoxLayout(hero)
+        hv.setContentsMargins(16, 16, 16, 16)
+        hv.setSpacing(10)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.url_input = UrlBar()
+        self.url_input.returnPressed.connect(self._add_from_input)
+        self.url_input.textChanged.connect(self._on_url_changed)
+        row.addWidget(self.url_input, 1)
+        self.add_btn = button("Ajouter", "primary", self._add_from_input,
+                              tip="Ajouter à la file (Ctrl+N)", icon_name="plus")
+        self.add_btn.setShortcut(QKeySequence("Ctrl+N"))
+        row.addWidget(self.add_btn)
+        self.paste_btn = button("Coller", "secondary", self._paste_url,
+                                tip="Ajouter l'URL du presse-papiers",
+                                icon_name="copy")
+        row.addWidget(self.paste_btn)
+        hv.addLayout(row)
+
+        opts = QHBoxLayout()
+        opts.setSpacing(8)
+        self.quality_combo = SelectField(width=210)
+        for label, _ in _QUALITY:
+            self.quality_combo.addItem(label)
+        self.quality_combo.setToolTip("Qualité vidéo demandée (ignorée pour un fichier direct)")
+        opts.addWidget(self.quality_combo)
+        self.quality_hint = QLabel("La qualité s'applique aux vidéos et aux pages web.")
+        self.quality_hint.setObjectName("hint")
+        opts.addWidget(self.quality_hint, 1)
+        hv.addLayout(opts)
+
+        hero_wrap = QWidget()
+        hw = QHBoxLayout(hero_wrap)
+        hw.setContentsMargins(24, 0, 24, 12)
+        hw.addWidget(hero)
+        page.addWidget(hero_wrap)
+
+        # ── Actions secondaires ─────────────────────────────────────
+        ctrl = QFrame()
+        ctrl.setObjectName("toolbar")
+        cl = QHBoxLayout(ctrl)
+        cl.setContentsMargins(24, 6, 24, 6)
+        cl.setSpacing(8)
+        cl.addWidget(button("Reprendre tout", "secondary", self.manager.resume_all,
+                            tip="Reprendre tous les téléchargements en pause",
+                            icon_name="play"))
+        cl.addWidget(button("Pause tout", "secondary", self.manager.pause_all,
+                            tip="Mettre tous les téléchargements en pause",
+                            icon_name="pause"))
+        cl.addWidget(button("Réessayer", "secondary", self.manager.retry_failed,
+                            tip="Relancer les téléchargements échoués",
+                            icon_name="refresh"))
+        cl.addWidget(button("Nettoyer", "ghost", self.manager.clear_completed,
+                            tip="Retirer les téléchargements terminés (fichiers conservés)",
+                            icon_name="trash"))
+        cl.addWidget(button("Export CSV", "ghost", self._export_csv,
+                            tip="Exporter l'historique complet en CSV",
+                            icon_name="list"))
+        cl.addStretch(1)
+        cl.addWidget(icon_button("folder", self._open_download_dir,
+                                 tip="Ouvrir le dossier de téléchargement"))
+        page.addWidget(ctrl)
+
+        # ── Zone de dépôt (affordance discrète) ─────────────────────
+        drop_wrap = QWidget()
+        dl = QHBoxLayout(drop_wrap)
+        dl.setContentsMargins(24, 8, 24, 0)
+        self._drop_zone = DropZone(text="Glissez-déposez vos liens ici")
+        self._drop_zone.setFixedHeight(44)
+        self._drop_zone.urls_dropped.connect(self.add_urls)
+        dl.addWidget(self._drop_zone)
+        page.addWidget(drop_wrap)
+
+        # ── Liste ───────────────────────────────────────────────────
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.cards_widget = QWidget()
         self.cards_layout = QVBoxLayout(self.cards_widget)
-        self.cards_layout.setContentsMargins(16, 12, 16, 12)
+        self.cards_layout.setContentsMargins(24, 12, 24, 12)
         self.cards_layout.setSpacing(8)
-        self.empty_lbl = QLabel("Aucun téléchargement.\nCollez une URL ci-dessus ou glissez-la dans la zone.")
-        self.empty_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.empty_lbl.setStyleSheet(f"color:{T('text3')}; font-size:14px; padding:40px;")
+        self.empty_lbl = EmptyState(
+            "download", "Aucun téléchargement",
+            "Collez une URL ci-dessus, glissez un fichier ici ou reprenez le "
+            "presse-papiers.", "Coller le presse-papiers", self._paste_url)
         self.cards_layout.addWidget(self.empty_lbl)
-        self.cards_layout.addStretch()
+        self.cards_layout.addStretch(1)
         scroll.setWidget(self.cards_widget)
-        layout.addWidget(scroll, 1)
+        page.addWidget(scroll, 1)
 
+        # ── Pied de page : état local + statistiques ────────────────
         footer = QFrame()
         fl = QHBoxLayout(footer)
-        fl.setContentsMargins(16, 0, 16, 0)
+        fl.setContentsMargins(24, 4, 24, 4)
         self.status_bar = QLabel("Prêt")
-        self.status_bar.setStyleSheet(f"color:{T('text2')}; font-size:11px;")
+        self.status_bar.setObjectName("label_meta")
         fl.addWidget(self.status_bar, 1)
         self.stats_lbl = QLabel()
-        self.stats_lbl.setStyleSheet(f"color:{T('text2')}; font-size:11px;")
+        self.stats_lbl.setObjectName("label_meta")
         fl.addWidget(self.stats_lbl)
         footer.setFixedHeight(26)
-        layout.addWidget(footer)
+        page.addWidget(footer)
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
@@ -169,6 +207,11 @@ class DownloadsPage(QWidget):
         self.quality_combo.setEnabled(wants_video)
         self.quality_combo.setToolTip("" if wants_video else
                                       "La qualité ne s'applique qu'aux vidéos/pages web")
+        if hasattr(self, "quality_hint"):
+            self.quality_hint.setText(
+                "Qualité appliquée à cette vidéo / page web."
+                if wants_video else
+                "Fichier direct : la qualité est ignorée, le fichier est copié tel quel.")
 
     def add_urls(self, urls: List[str]):
         label = self.quality_combo.currentText()
@@ -186,10 +229,16 @@ class DownloadsPage(QWidget):
             dup += (not created)
         parts = []
         if added:
-            parts.append(f"✅ {added} ajouté(s)")
+            parts.append(f"{added} ajouté(s)")
+            self.notify.emit("success", f"{added} téléchargement(s) ajouté(s) à la file")
         if dup:
-            parts.append(f"ℹ {dup} déjà dans la liste")
-        self.status_bar.setText(" — ".join(parts) or "Aucune URL valide")
+            parts.append(f"{dup} déjà dans la liste")
+            self.notify.emit("info", f"{dup} URL déjà présente(s) dans la liste")
+        if not parts:
+            self.status_bar.setText("Aucune URL valide")
+            self.notify.emit("warning", "Aucune URL valide reconnue dans le texte collé")
+        else:
+            self.status_bar.setText(" — ".join(parts))
 
     def _add_from_input(self):
         text = self.url_input.text().strip()
@@ -221,7 +270,10 @@ class DownloadsPage(QWidget):
         if not fp.lower().endswith(".csv"):
             fp += ".csv"
         ok = self.manager.export_history_csv(fp)
-        self.status_bar.setText(f"✅ Exporté : {fp}" if ok else "❌ Export impossible")
+        self.status_bar.setText(f"Exporté : {fp}" if ok else "Export impossible")
+        self.notify.emit("success" if ok else "error",
+                         f"Historique exporté vers {os.path.basename(fp)}" if ok
+                         else "Export CSV impossible (fichier protégé ?)")
 
     # ── Événements du manager (thread UI) ────────────────────────
 
@@ -327,9 +379,19 @@ class DownloadsPage(QWidget):
             card.setVisible(ok)
             shown += ok
         self.empty_lbl.setVisible(shown == 0)
-        self.empty_lbl.setText(
-            "Aucun téléchargement.\nCollez une URL ci-dessus ou glissez-la dans la zone."
-            if not self._cards else "Aucun résultat pour ce filtre.")
+        if not self._cards:
+            self.empty_lbl.title_lbl.setText("Aucun téléchargement")
+            self.empty_lbl.setText(
+                "Collez une URL ci-dessus, glissez un fichier ici ou reprenez "
+                "le presse-papiers.")
+            if self.empty_lbl.action_btn:
+                self.empty_lbl.action_btn.setVisible(True)
+        else:
+            self.empty_lbl.title_lbl.setText("Aucun résultat")
+            self.empty_lbl.setText("Aucun téléchargement ne correspond à ce filtre "
+                                   "ou à cette recherche. Essayez « Tous ».")
+            if self.empty_lbl.action_btn:
+                self.empty_lbl.action_btn.setVisible(False)
 
     def _tick(self):
         now = time.time()

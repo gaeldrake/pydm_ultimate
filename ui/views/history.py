@@ -1,6 +1,8 @@
-"""
-PyDM Ultimate v4.2 — Page Historique
-Tri par colonne (taille numérique), filtres, actions par ligne, rafraîchissement automatique.
+"""Écran Historique — base SQLite comme source de vérité.
+
+Recherche et filtres exécutés en SQL (indexés, insensibles à la casse),
+pagination par paliers, tri numérique par colonne, actions par ligne et export
+CSV complet.
 """
 
 import os
@@ -9,12 +11,12 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLabel,
-    QLineEdit, QMenu, QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QFileDialog, QHBoxLayout, QHeaderView, QLabel, QMenu,
+    QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from themes import T
-from ui.widgets import make_btn
+from ui.components import (EmptyState, PageHeader, SearchField, SelectField,
+                           button)
 from utils import format_size
 
 _ROLE = Qt.ItemDataRole.UserRole
@@ -48,42 +50,45 @@ class HistoryPage(QWidget):
         self.refresh()
 
     def _build_ui(self):
+        self.setObjectName("page")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
-        layout.setSpacing(8)
-        title = QLabel("📋 Historique")
-        title.setObjectName("page_title")
-        layout.addWidget(title)
+        layout.setContentsMargins(24, 20, 24, 16)
+        layout.setSpacing(12)
 
-        ctrl = QHBoxLayout()
-        ctrl.addWidget(make_btn("🔄 Actualiser", "btn_secondary", self.refresh))
-        ctrl.addWidget(make_btn("📊 Exporter CSV", "btn_secondary", self._export))
-        ctrl.addWidget(make_btn("🗑 Effacer tout", "btn_danger", self._clear))
-        self.b_more = make_btn("⤓ Afficher plus", "btn_secondary", self._more,
-                               tip="Charger les lignes suivantes (recherche paginée)")
-        self.b_more.setVisible(False)
-        ctrl.addWidget(self.b_more)
-        ctrl.addStretch()
+        self.header = PageHeader("Historique", "Tout ce qui a été téléchargé, "
+                                 "interrogeable et exportable.", icon_name="clock")
         self.count_lbl = QLabel()
-        self.count_lbl.setStyleSheet(f"color:{T('text2')}; font-size:11px;")
-        ctrl.addWidget(self.count_lbl)
-        layout.addLayout(ctrl)
+        self.count_lbl.setObjectName("label_meta")
+        self.header.add_action(self.count_lbl)
+        self.header.add_action(button("Actualiser", "ghost", self.refresh,
+                                      icon_name="refresh"))
+        self.header.add_action(button("Exporter", "secondary", self._export,
+                                      tip="Exporter tout l'historique en CSV",
+                                      icon_name="list"))
+        self.header.add_action(button("Effacer tout", "danger", self._clear,
+                                      tip="Supprimer définitivement l'historique",
+                                      icon_name="trash"))
+        layout.addWidget(self.header)
 
         flt = QHBoxLayout()
-        self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("🔍 Rechercher (nom, URL)…")
-        self.search_input.setClearButtonEnabled(True)
+        flt.setSpacing(8)
+        self.search_input = SearchField("Rechercher un nom de fichier ou une URL…", width=280)
         self.search_input.textChanged.connect(self._fill)
         flt.addWidget(self.search_input, 1)
-        self.type_combo = QComboBox()
+        self.type_combo = SelectField(width=150)
         self.type_combo.addItems(["Tous les types", "HTTP", "FTP", "SFTP", "VIDEO"])
         self.type_combo.currentIndexChanged.connect(self._fill)
         flt.addWidget(self.type_combo)
-        self.cat_combo = QComboBox()
+        self.cat_combo = SelectField(width=180)
         self.cat_combo.addItems(["Toutes catégories", "Video", "Music", "Documents",
                                  "Programs", "Compressed", "Images", "Other"])
         self.cat_combo.currentIndexChanged.connect(self._fill)
         flt.addWidget(self.cat_combo)
+        self.b_more = button("Afficher plus", "ghost", self._more,
+                             tip="Charger les lignes suivantes (recherche paginée)",
+                             icon_name="chevron-down")
+        self.b_more.setVisible(False)
+        flt.addWidget(self.b_more)
         layout.addLayout(flt)
 
         self.table = QTableWidget(0, len(_COLS))
@@ -93,7 +98,8 @@ class HistoryPage(QWidget):
         hh.setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
         for c in (1, 2, 3, 4, 5):
             hh.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
-        self.table.setAlternatingRowColors(True)
+        self.table.setAlternatingRowColors(False)
+        self.table.setShowGrid(False)
         self.table.verticalHeader().setVisible(False)
         self.table.setSortingEnabled(True)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -105,20 +111,31 @@ class HistoryPage(QWidget):
         self.table.cellDoubleClicked.connect(lambda *_: self._open_file())
         layout.addWidget(self.table, 1)
 
+        self.empty_state = EmptyState(
+            "clock", "Historique vide",
+            "Les téléchargements terminés apparaîtront ici, avec leur taille, "
+            "leur date et un lien vers le fichier.")
+        self.empty_state.setVisible(False)
+        layout.addWidget(self.empty_state, 1)
+
         act = QHBoxLayout()
-        self.b_file = make_btn("📄 Ouvrir le fichier", "btn_secondary", self._open_file)
-        self.b_dir = make_btn("📂 Ouvrir le dossier", "btn_secondary", self._open_dir)
-        self.b_again = make_btn("🔁 Re-télécharger", "btn_secondary", self._again)
-        self.b_copy = make_btn("📋 Copier l'URL", "btn_secondary", self._copy_url)
-        self.b_del = make_btn("🗑 Supprimer la ligne", "btn_danger", self._delete_row)
+        act.setSpacing(8)
+        self.b_file = button("Ouvrir le fichier", "secondary", self._open_file,
+                             icon_name="external")
+        self.b_dir = button("Ouvrir le dossier", "secondary", self._open_dir,
+                            icon_name="folder")
+        self.b_again = button("Re-télécharger", "secondary", self._again,
+                              icon_name="refresh")
+        self.b_copy = button("Copier l'URL", "secondary", self._copy_url,
+                             icon_name="copy")
+        self.b_del = button("Supprimer la ligne", "danger", self._delete_row,
+                            icon_name="trash")
         self._sel_btns = [self.b_file, self.b_dir, self.b_again, self.b_copy, self.b_del]
         for b in self._sel_btns:
             act.addWidget(b)
         act.addStretch()
         layout.addLayout(act)
         self._sel_changed()
-
-    # ── Données ──────────────────────────────────────────────────
 
     def _on_event(self, event, data):
         if event in ("completed", "refresh"):
@@ -156,6 +173,10 @@ class HistoryPage(QWidget):
         self._rows = self.manager.search_history(limit=self._limit, **filters)
         self._render()
         self.b_more.setVisible(self._total > len(self._rows))
+        if hasattr(self, "empty_state"):
+            vide = not self._rows
+            self.empty_state.setVisible(vide)
+            self.table.setVisible(not vide)
 
     def _more(self):
         self._limit += _PAGE

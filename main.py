@@ -374,7 +374,9 @@ def main() -> None:
     from ui.main_window import MainWindow
     win = MainWindow(config)
     if not tools.get("ffmpeg"):
-        win.statusBar().showMessage("⚠ FFmpeg introuvable : fusion vidéo+audio et conversion audio indisponibles", 15000)
+        win.statusBar().showMessage(
+            "FFmpeg introuvable — fusion vidéo+audio et conversion audio "
+            "indisponibles (installez FFmpeg puis relancez).", 15000)
 
     # Safety net: if the app quits via OS shutdown, tray "Quit", or any path
     # that doesn't go through MainWindow._on_exit(), flush state & stop

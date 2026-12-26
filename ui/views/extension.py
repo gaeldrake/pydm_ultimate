@@ -1,5 +1,7 @@
-"""
-PyDM Ultimate v4.2 — Page Extension navigateur
+"""Écran Extension navigateur — état du service, génération et installation.
+
+Deux colonnes : à gauche l'état (ports, jeton, fichiers générés) et les actions,
+à droite les instructions d'installation Chrome/Firefox.
 """
 
 import json
@@ -12,13 +14,12 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
-    QFormLayout, QGroupBox, QHBoxLayout, QLabel, QTextEdit, QVBoxLayout, QWidget,
+    QFrame, QHBoxLayout, QLabel, QTextEdit, QVBoxLayout, QWidget,
 )
 
-from constants import CHROME_DIR, FIREFOX_DIR
+from constants import CHROME_DIR, FIREFOX_DIR, APP_VERSION
 from extension.generator import generate_browser_extension
-from themes import T
-from ui.widgets import make_btn
+from ui.components import PageHeader, button, form_layout, section_label
 
 
 class ExtensionPage(QWidget):
@@ -39,71 +40,133 @@ class ExtensionPage(QWidget):
         self.status_area.append(msg)
 
     def _build_ui(self):
+        self.setObjectName("page")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setContentsMargins(24, 20, 24, 16)
         layout.setSpacing(12)
-        title = QLabel("🧩 Extension navigateur")
-        title.setObjectName("page_title")
-        layout.addWidget(title)
-        sub = QLabel("Chrome / Edge / Brave (MV3) et Firefox (MV2) — clic droit « Télécharger avec PyDM », "
-                     "interception optionnelle des téléchargements du navigateur.")
-        sub.setWordWrap(True)
-        sub.setStyleSheet(f"color:{T('text2')}; font-size:11px;")
-        layout.addWidget(sub)
 
-        info = QGroupBox("État")
-        f = QFormLayout(info)
+        layout.addWidget(PageHeader(
+            "Extension navigateur",
+            f"Chrome / Edge / Brave (MV3) et Firefox (MV2) — clic droit "
+            f"« Télécharger avec PyDM ». Version {APP_VERSION}.",
+            icon_name="puzzle"))
+
+        body = QHBoxLayout()
+        body.setSpacing(16)
+
+        # ── Colonne gauche : état + actions ─────────────────────────
+        left = QFrame()
+        left.setObjectName("panel")
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(16, 16, 16, 16)
+        ll.setSpacing(12)
+
+        ll.addWidget(section_label("ÉTAT DU SERVICE"))
+        form = form_layout()
+        form.setContentsMargins(0, 0, 0, 0)
+        form.setHorizontalSpacing(16)
+        form.setVerticalSpacing(10)
         self.port_lbl = QLabel()
+        self.port_lbl.setObjectName("label_mono")
         self.dash_lbl = QLabel()
+        self.dash_lbl.setObjectName("label_mono")
         self.gen_lbl = QLabel()
-        f.addRow("Port d'interception :", self.port_lbl)
-        f.addRow("Port du tableau de bord :", self.dash_lbl)
-        f.addRow("Extension générée :", self.gen_lbl)
-        hint = QLabel("Les ports se règlent dans Paramètres → Services intégrés.")
-        hint.setStyleSheet(f"color:{T('text3')}; font-size:11px;")
-        f.addRow("", hint)
-        layout.addWidget(info)
+        self.gen_lbl.setObjectName("label_body")
+        form.addRow("Port d'interception", self.port_lbl)
+        form.addRow("Tableau de bord", self.dash_lbl)
+        form.addRow("Extension générée", self.gen_lbl)
+        ll.addLayout(form)
+        hint = QLabel("Les ports et le jeton se règlent dans Paramètres → Services intégrés.")
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        ll.addWidget(hint)
 
-        row = QHBoxLayout()
-        self.gen_btn = make_btn("⚡ Générer / mettre à jour les extensions", "btn_primary", self._generate,
-                                tip="Réécrit les fichiers avec le port et le jeton actuels")
-        self.gen_btn.setMinimumHeight(44)
-        row.addWidget(self.gen_btn, 1)
-        self.test_btn = make_btn("🔌 Tester la connexion", "btn_secondary", self._test,
-                                 tip="Vérifie que le serveur d'interception répond avec le jeton")
-        self.test_btn.setMinimumHeight(44)
-        row.addWidget(self.test_btn)
-        layout.addLayout(row)
+        self.gen_btn = button("Générer / mettre à jour les extensions", "primary",
+                              self._generate, icon_name="puzzle",
+                              tip="Réécrit les fichiers avec le port et le jeton actuels")
+        self.gen_btn.setMinimumHeight(40)
+        self.test_btn = button("Tester la connexion", "secondary", self._test,
+                               icon_name="link",
+                               tip="Vérifie que le serveur d'interception répond avec le jeton")
+        act = QHBoxLayout()
+        act.setSpacing(8)
+        act.addWidget(self.gen_btn, 1)
+        act.addWidget(self.test_btn)
+        ll.addLayout(act)
 
         self.status_area = QTextEdit()
         self.status_area.setReadOnly(True)
-        self.status_area.setFixedHeight(120)
-        layout.addWidget(self.status_area)
-
-        box = QGroupBox("Installation")
-        bl = QVBoxLayout(box)
-        for text in (
-            "🌐 <b>Chrome / Edge / Brave</b> : ouvrez <code>chrome://extensions</code>, activez le "
-            "<i>Mode développeur</i>, « Charger l'extension non empaquetée », choisissez le dossier <b>chrome</b>.",
-            "🦊 <b>Firefox</b> : ouvrez <code>about:debugging#/runtime/this-firefox</code>, "
-            "« Charger un module complémentaire temporaire », choisissez <b>firefox/manifest.json</b>.",
-            "🔑 L'extension contient votre jeton d'accès : <b>régénérez-la</b> si vous changez le port ou le jeton.",
-        ):
-            lbl = QLabel(text)
-            lbl.setTextFormat(Qt.TextFormat.RichText)
-            lbl.setWordWrap(True)
-            lbl.setStyleSheet(f"color:{T('text1')}; padding:4px;")
-            bl.addWidget(lbl)
-        layout.addWidget(box)
-        layout.addStretch()
+        self.status_area.setMinimumHeight(120)
+        self.status_area.setObjectName("console")
+        self.status_area.setPlaceholderText(
+            "Journal des opérations…\n« Générer » réécrit les manifestes Chrome et "
+            "Firefox avec le port et le jeton courants ; les chemins s'affichent ici.")
+        ll.addWidget(self.status_area, 1)
 
         btns = QHBoxLayout()
-        btns.addWidget(make_btn("📂 Dossier Chrome", "btn_secondary", lambda: self._open(CHROME_DIR)))
-        btns.addWidget(make_btn("📂 Dossier Firefox", "btn_secondary", lambda: self._open(FIREFOX_DIR)))
-        btns.addWidget(make_btn("📋 Copier le chemin Chrome", "btn_secondary",
-                                lambda: QGuiApplication.clipboard().setText(str(CHROME_DIR))))
-        btns.addWidget(make_btn("🌐 Tableau de bord", "btn_secondary", self.open_dashboard_requested.emit))
-        layout.addLayout(btns)
+        btns.setSpacing(6)
+        btns.addWidget(button("Dossier Chrome", "ghost",
+                              lambda: self._open(CHROME_DIR), icon_name="folder"))
+        btns.addWidget(button("Dossier Firefox", "ghost",
+                              lambda: self._open(FIREFOX_DIR), icon_name="folder"))
+        btns.addWidget(button("Copier le chemin", "ghost",
+                              lambda: QGuiApplication.clipboard().setText(str(CHROME_DIR)),
+                              icon_name="copy",
+                              tip="Copie le chemin du dossier Chrome"))
+        btns.addWidget(button("Tableau de bord", "ghost",
+                              self.open_dashboard_requested.emit, icon_name="globe"))
+        btns.addStretch(1)
+        ll.addLayout(btns)
+        body.addWidget(left, 3)
+
+        # ── Colonne droite : installation pas à pas ────────────────
+        right = QFrame()
+        right.setObjectName("panel")
+        rl = QVBoxLayout(right)
+        rl.setContentsMargins(16, 16, 16, 16)
+        rl.setSpacing(10)
+        rl.addWidget(section_label("INSTALLATION"))
+        steps = (
+            ("Chrome / Edge / Brave",
+             "Ouvrez <code>chrome://extensions</code>, activez le <i>Mode développeur</i>, "
+             "puis « Charger l'extension non empaquetée » et choisissez le dossier "
+             "<b>chrome</b>."),
+            ("Firefox",
+             "Ouvrez <code>about:debugging#/runtime/this-firefox</code>, cliquez sur "
+             "« Charger un module complémentaire temporaire » et choisissez "
+             "<b>firefox/manifest.json</b>."),
+            ("Jeton d'accès",
+             "L'extension embarque votre jeton. Régénérez-la après tout changement de "
+             "port ou de jeton (Paramètres → Services intégrés)."),
+        )
+        for i, (title, text) in enumerate(steps, 1):
+            step = QFrame()
+            step.setObjectName("card")
+            sl = QHBoxLayout(step)
+            sl.setContentsMargins(12, 10, 12, 10)
+            sl.setSpacing(10)
+            num = QLabel(str(i))
+            num.setObjectName("chip")
+            num.setFixedSize(24, 24)
+            num.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            sl.addWidget(num, 0, Qt.AlignmentFlag.AlignTop)
+            col = QVBoxLayout()
+            col.setContentsMargins(0, 0, 0, 0)
+            col.setSpacing(2)
+            t = QLabel(title)
+            t.setObjectName("label_title")
+            d = QLabel(text)
+            d.setObjectName("label_body")
+            d.setWordWrap(True)
+            d.setTextFormat(Qt.TextFormat.RichText)
+            col.addWidget(t)
+            col.addWidget(d)
+            sl.addLayout(col, 1)
+            rl.addWidget(step)
+        rl.addStretch(1)
+        body.addWidget(right, 2)
+
+        layout.addLayout(body, 1)
 
     # ── Données ──────────────────────────────────────────────────
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 # ── App meta ─────────────────────────────────────────────────────
 APP_NAME    = "PyDM Ultimate"
-APP_VERSION = "4.3"
+APP_VERSION = "4.4"
 
 # ── Directories ──────────────────────────────────────────────────
 # On garde volontairement le chemin historique ~/.pydm_ultimate :

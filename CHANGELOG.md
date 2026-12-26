@@ -1,3 +1,54 @@
+# Changelog — v4.5
+
+Application **stricte** du design system demandé. Aucune fonctionnalité
+retirée, aucune ligne de logique métier modifiée (`managers/`, `engines/`,
+`services/`, `config.py`). Détail : [`docs/UI.md`](docs/UI.md).
+
+## Design system
+
+* **Nouvelle source unique `theme.py`** (les palettes, tokens, QSS, icônes,
+  ombres et animations y vivent) ; `themes.py` devient un simple chien de garde
+  de compatibilité (PEP 562), donc les anciens imports continuent de marcher.
+* **`style.qss` généré** par `python theme.py` — plus jamais édité à la main.
+* **Accent `#6C5CE7`** (survol `#7D6FF0`, pressé `#5A4BD1`), fond `#0B0D12`,
+  surfaces `#12151C` / `#181C25`, bordure `#262C38`, texte `#F2F4F8` /
+  `#9AA3B2` / `#5A6272`, succès `#22C55E`, alerte `#F59E0B`, erreur `#EF4444`.
+* **Typographie** : Inter via `QFontDatabase` (repli Segoe UI), échelle
+  24/700 · 18/600 · 15/600 · 14/400 · 12/500 · 28/700.
+* **Grille 4/8** : 4, 8, 12, 16, 24, 32, 48 ; marge de page 24, padding carte
+  20/16, écart cartes 16, champs 12, label ↔ champ 6.
+* **Tailles** : fenêtre 1280 × 800 (min 960 × 640), barre latérale 240 ↔ 64,
+  barre du haut 64, contrôles 40, lignes de tableau 44, icônes 16/20,
+  rayons 8/12/16, bordures 1 px, focus 2 px.
+* **Icônes Lucide** (40 tracés officiels 24 × 24) rendues par `QSvgRenderer` :
+  une seule famille, recolorée selon le rôle, cache vidé au changement de thème.
+* **Contrastes vérifiés** : le survol du bouton primaire remonte à 4,6:1
+  (auparavant 4,37:1) et le badge de version passe en `#A79BF5` (3,5 → 7,0:1).
+
+## Structure
+
+* Coquille : **barre du haut** (marque, version, actions globales) + barre
+  latérale réduite à la navigation, aux services et à la progression.
+* **Chiffres clés** sur Téléchargements : 4 tuiles 28/700 en grille 4 → 2
+  colonnes (`KpiTile`, `CardGrid`).
+* **Interrupteurs** (`Switch`, `QCheckBox` redessiné, API inchangée) dans les
+  réglages, curseur animé 150 ms.
+* **Repli responsive** : actions d'en-tête sur deux lignes sous 820 px,
+  rangées de boutons en grille (`ActionRow`), sous-titres éli dés.
+* **Ombres** `QGraphicsDropShadowEffect` (flou 24, décalage 8) sur la
+  mini-fenêtre et les modales ; transitions 150–200 ms.
+* Contenu centré sur 1200 px, aucun layout en position absolue, marges et
+  espacements explicites sur chaque layout.
+
+## Vérifications
+
+* `tests/run_all.py` : **10 suites / 101 tests OK** (`test_gui` 12/12).
+* `pyflakes` propre sur `theme.py`, `ui/`, `main.py`.
+* Rendus contrôlés à 1280 × 800, 960 × 640 (minimum) et `QT_SCALE_FACTOR`
+  1,25 / 1,5.
+
+---
+
 # Changelog — v4.4
 
 Refonte complète de l'interface. **Aucune fonctionnalité retirée, aucune ligne

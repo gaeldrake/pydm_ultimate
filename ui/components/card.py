@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QMenu,
                                QProgressBar, QSizePolicy, QVBoxLayout)
 
 from models import DownloadItem, DownloadStatus, DownloadType
-from themes import T, icon
+from theme import HEIGHT, LAYOUT, SPACE, T, icon
 from ui.components.badges import StatusPill, status_pill_name
 from ui.components.buttons import button
 
@@ -39,7 +39,7 @@ class DownloadCard(QFrame):
         super().__init__(parent)
         self.item = item
         self.setObjectName("download_card")
-        self.setMinimumHeight(84)
+        self.setMinimumHeight(HEIGHT["row"] * 2)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
         self._last_pill = ""
@@ -49,7 +49,7 @@ class DownloadCard(QFrame):
     def _build_ui(self):
         row = QHBoxLayout(self)
         row.setContentsMargins(14, 10, 14, 10)
-        row.setSpacing(12)
+        row.setSpacing(SPACE['md'])
 
         self.icon_lbl = QLabel()
         self.icon_lbl.setObjectName("chip")
@@ -59,10 +59,10 @@ class DownloadCard(QFrame):
 
         col = QVBoxLayout()
         col.setContentsMargins(0, 0, 0, 0)
-        col.setSpacing(6)
+        col.setSpacing(LAYOUT['label_gap'])
 
         top = QHBoxLayout()
-        top.setSpacing(8)
+        top.setSpacing(SPACE['sm'])
         self.name_lbl = QLabel()
         self.name_lbl.setObjectName("label_title")
         self.name_lbl.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -79,7 +79,7 @@ class DownloadCard(QFrame):
         col.addWidget(self.progress_bar)
 
         meta = QHBoxLayout()
-        meta.setSpacing(10)
+        meta.setSpacing(SPACE['sm'] + 2)
         self.size_lbl = QLabel()
         self.size_lbl.setObjectName("label_mono")
         self.speed_lbl = QLabel()

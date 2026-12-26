@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageB
                                QProgressBar, QScrollArea, QVBoxLayout, QWidget)
 
 from models import DownloadStatus
-from themes import T, icon
+from theme import HEIGHT, LAYOUT, SPACE, T, icon, shadow
 from ui.components import icon_button
 from utils import format_speed, is_valid_url
 
@@ -24,18 +24,19 @@ class FloatDownloadRow(QFrame):
         super().__init__(parent)
         self.dl_id = dl.id
         self.setObjectName("float_row")
-        self.setFixedHeight(58)
+        self.setFixedHeight(HEIGHT["row"] + SPACE["md"])
 
         root = QHBoxLayout(self)
-        root.setContentsMargins(10, 6, 8, 6)
-        root.setSpacing(8)
+        root.setContentsMargins(SPACE["sm"] + 2, LAYOUT["label_gap"], SPACE["sm"],
+                                LAYOUT["label_gap"])
+        root.setSpacing(SPACE['sm'])
 
         left = QVBoxLayout()
         left.setContentsMargins(0, 0, 0, 0)
-        left.setSpacing(3)
+        left.setSpacing(SPACE['xs'])
         self._name_lbl = QLabel(self._display_name(dl))
         self._name_lbl.setObjectName("label_body")
-        self._name_lbl.setMaximumWidth(210)
+        self._name_lbl.setMaximumWidth(LAYOUT["float_w"] - SPACE["3xl"] * 2)
         left.addWidget(self._name_lbl)
 
         self._bar = QProgressBar()
@@ -55,9 +56,9 @@ class FloatDownloadRow(QFrame):
             "play" if dl.status == DownloadStatus.PAUSED else "pause",
             lambda: self.pause_clicked.emit(self.dl_id),
             tip="Reprendre" if dl.status == DownloadStatus.PAUSED else "Mettre en pause",
-            size=26)
+            size=HEIGHT["compact"])
         c_btn = icon_button("x", lambda: self.cancel_clicked.emit(self.dl_id),
-                            tip="Retirer de la liste", size=26, color=T("error"))
+                            tip="Retirer de la liste", size=HEIGHT["compact"], color=T("error"))
         root.addWidget(self._p_btn)
         root.addWidget(c_btn)
 
@@ -86,7 +87,8 @@ class FloatDownloadRow(QFrame):
         self._name_lbl.setText(self._display_name(dl))
         self._info_lbl.setText(self._info_text(dl))
         paused = dl.status == DownloadStatus.PAUSED
-        self._p_btn.setIcon(icon("play" if paused else "pause", T("text2"), 16))
+        self._p_btn.setIcon(icon("play" if paused else "pause", T("text2"),
+                                 HEIGHT["icon_sm"]))
         self._p_btn.setToolTip("Reprendre" if paused else "Mettre en pause")
         self._p_btn.setEnabled(not indet)
 
@@ -115,12 +117,13 @@ class FloatWindow(QWidget):
     # ── Construction ────────────────────────────────────────────
     def _build(self):
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(8, 8, 8, 8)
+        outer.setContentsMargins(SPACE["sm"], SPACE["sm"], SPACE["sm"], SPACE["sm"])
         outer.setSpacing(0)
 
         self._card = QFrame()
         self._card.setObjectName("float_win")
-        self._card.setMinimumWidth(310)
+        self._card.setMinimumWidth(LAYOUT["float_w"])
+        shadow(self._card)
         outer.addWidget(self._card)
 
         card_layout = QVBoxLayout(self._card)
@@ -129,12 +132,13 @@ class FloatWindow(QWidget):
 
         header = QFrame()
         header.setObjectName("float_head")
-        header.setFixedHeight(38)
+        header.setFixedHeight(HEIGHT["control"] - SPACE["xs"] // 2)
         h_row = QHBoxLayout(header)
-        h_row.setContentsMargins(12, 0, 8, 0)
-        h_row.setSpacing(8)
+        h_row.setContentsMargins(SPACE["md"], 0, SPACE["sm"], 0)
+        h_row.setSpacing(SPACE['sm'])
         glyph = QLabel()
-        glyph.setPixmap(icon("download", T("accent"), 16).pixmap(16, 16))
+        glyph.setPixmap(icon("download", T("accent"), HEIGHT["icon_sm"]).pixmap(
+            HEIGHT["icon_sm"], HEIGHT["icon_sm"]))
         h_row.addWidget(glyph)
         title_lbl = QLabel("PyDM · Téléchargements")
         title_lbl.setObjectName("label_body")
@@ -162,7 +166,7 @@ class FloatWindow(QWidget):
         self._list_widget.setObjectName("float_list")
         self._list_layout = QVBoxLayout(self._list_widget)
         self._list_layout.setContentsMargins(6, 6, 6, 6)
-        self._list_layout.setSpacing(2)
+        self._list_layout.setSpacing(SPACE['xs'] // 2)
         self._list_layout.addStretch()
         self._scroll.setWidget(self._list_widget)
         body_layout.addWidget(self._scroll)
@@ -180,7 +184,7 @@ class FloatWindow(QWidget):
 
         url_row = QHBoxLayout()
         url_row.setContentsMargins(10, 8, 10, 10)
-        url_row.setSpacing(6)
+        url_row.setSpacing(LAYOUT['label_gap'])
         self._url_edit = QLineEdit()
         self._url_edit.setObjectName("float_url")
         self._url_edit.setPlaceholderText("Coller une URL…")

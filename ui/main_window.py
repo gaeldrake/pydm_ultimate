@@ -21,15 +21,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-import themes as themes_mod
+import theme as theme_mod
 from config import ConfigManager
 from constants import APP_NAME, APP_VERSION
 from managers.download_manager import DownloadManager
 from models import DownloadStatus
 from services.browser_intercept import BrowserInterceptServer
 from services.web_dashboard import WebDashboard
-from themes import T, app_icon, build_stylesheet, clear_icon_cache, icon
-from ui.components import (ToastCenter, button, icon_button, nav_item,
+from theme import (DURATION, HEIGHT, LAYOUT, SPACE, T, animate, app_icon,
+                   build_stylesheet, clear_icon_cache, icon, shadow)
+from ui.components import (Chip, ToastCenter, button, icon_button, nav_item,
                            section_label, service_row)
 from ui.views.downloads import DownloadsPage
 from ui.views.extension import ExtensionPage
@@ -59,8 +60,8 @@ _SHORTCUTS = [
     ("F1", "Afficher cette aide"),
     ("Ctrl+Q", "Quitter"),
 ]
-SIDEBAR_WIDE = 240
-SIDEBAR_NARROW = 76
+SIDEBAR_WIDE = LAYOUT["sidebar"]
+SIDEBAR_NARROW = LAYOUT["sidebar_collapsed"]
 _INTERCEPT_KEYS = {"browser_intercept_enabled", "browser_intercept_port", "api_token"}
 _DASH_KEYS = {"web_dashboard_enabled", "web_dashboard_port", "web_dashboard_lan", "api_token"}
 _YT_KEYS = {"yt_video_quality", "yt_audio_quality", "yt_video_format", "yt_audio_format",
@@ -74,7 +75,7 @@ class MainWindow(QMainWindow):
     def __init__(self, config: ConfigManager = None):
         super().__init__()
         self.config = config or ConfigManager()
-        themes_mod.CURRENT_THEME = self.config.get("theme", "midnight")
+        theme_mod.CURRENT_THEME = self.config.get("theme", "midnight")
         self.manager = DownloadManager(self.config)
         self.intercept_server: Optional[BrowserInterceptServer] = None
         self.web_dashboard: Optional[WebDashboard] = None
@@ -90,8 +91,8 @@ class MainWindow(QMainWindow):
         self._toasts = None
 
         self.setWindowTitle(f"{APP_NAME} v{APP_VERSION}")
-        self.setMinimumSize(1100, 700)
-        self.resize(1400, 850)
+        self.setMinimumSize(LAYOUT["min_w"], LAYOUT["min_h"])
+        self.resize(LAYOUT["window_w"], LAYOUT["window_h"])
         self.setAcceptDrops(True)
         geo = self.config.get("window_geometry")
         if geo:
@@ -106,7 +107,7 @@ class MainWindow(QMainWindow):
         # aperçus) suffit à obtenir l'interface complète.
         app = QApplication.instance()
         if app is not None and not app.styleSheet():
-            app.setStyleSheet(build_stylesheet(themes_mod.CURRENT_THEME))
+            app.setStyleSheet(build_stylesheet(theme_mod.CURRENT_THEME))
         self._build_ui()
         self._setup_tray()
         self._setup_shortcuts()
@@ -138,18 +139,26 @@ class MainWindow(QMainWindow):
     # ── Construction de l'interface ──────────────────────────────
 
     def _build_ui(self):
+        """Coquille : barre du haut (64) + barre latérale (240/64) + contenu.
+
+        Le contenu est centré sur une largeur maximale de 1200 px : au-delà, les
+        lignes de texte deviendraient trop longues pour être lues confortablement.
+        """
         central = QWidget()
         outer = QVBoxLayout(central)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
         self._build_clip_banner(outer)
+        outer.addWidget(self._build_topbar())
 
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
         row.addWidget(self._build_sidebar())
+
         self._stack = QStackedWidget()
+        self._stack.setObjectName("content")
         self._pages = {
             "downloads": DownloadsPage(self.manager, self.config),
             "youtube":   YouTubePage(self.config, self.manager),
@@ -164,7 +173,25 @@ class MainWindow(QMainWindow):
         self._pages["extension"].open_dashboard_requested.connect(self._open_dashboard)
         if hasattr(self._pages["downloads"], "notify"):
             self._pages["downloads"].notify.connect(self._toast)
-        row.addWidget(self._stack, 1)
+
+        # Colonne de contenu : largeur plafonnée à 1200 px puis centrée.
+        holder = QWidget()
+        holder.setObjectName("content")
+        holder.setMaximumWidth(LAYOUT["max_width"])
+        hl = QVBoxLayout(holder)
+        hl.setContentsMargins(0, 0, 0, 0)
+        hl.setSpacing(0)
+        hl.addWidget(self._stack)
+
+        centre = QWidget()
+        centre.setObjectName("content")
+        cl = QHBoxLayout(centre)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        cl.addStretch(1)
+        cl.addWidget(holder, 1000)
+        cl.addStretch(1)
+        row.addWidget(centre, 1)
         outer.addLayout(row, 1)
         self.setCentralWidget(central)
 
@@ -173,22 +200,69 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Prêt · {APP_NAME} v{APP_VERSION}")
         self._navigate(self._current_page)
 
+    # ── Barre du haut ────────────────────────────────────────────
+
+    def _build_topbar(self) -> QFrame:
+        bar = QFrame()
+        bar.setObjectName("topbar")
+        bar.setFixedHeight(LAYOUT["topbar"])
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(SPACE["lg"], 0, SPACE["lg"], 0)
+        lay.setSpacing(SPACE["md"])
+
+        badge = QLabel()
+        badge.setObjectName("logo_badge")
+        badge.setFixedSize(32, 32)
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        badge.setPixmap(icon("download", T("accent_text"), 18).pixmap(18, 18))
+        self._logo_badge = badge
+        lay.addWidget(badge)
+
+        title = QLabel(APP_NAME)
+        title.setObjectName("logo_title")
+        lay.addWidget(title)
+        version = Chip(f"v{APP_VERSION}")
+        lay.addWidget(version)
+        self._logo_title = title
+        self._logo_sub = version
+        lay.addStretch(1)
+
+        self._float_btn = icon_button("window", self._toggle_float,
+                                      tip="Mini-fenêtre de suivi (Ctrl+M)")
+        lay.addWidget(self._float_btn)
+        self._dash_btn = icon_button("globe", self._open_dashboard,
+                                     tip="Ouvrir le tableau de bord web")
+        lay.addWidget(self._dash_btn)
+        self._help_btn = icon_button("inbox", self._show_shortcuts,
+                                     tip="Aide et raccourcis clavier (F1)")
+        self._help_btn.setIcon(icon("list", T("text2"), HEIGHT["icon"]))
+        lay.addWidget(self._help_btn)
+        self._collapse_btn = icon_button("chevron-left", self._toggle_sidebar,
+                                         tip="Réduire la barre latérale")
+        lay.addWidget(self._collapse_btn)
+        lay.addWidget(icon_button("power", self._on_exit, tip="Quitter (Ctrl+Q)",
+                                  color=T("error")))
+        self._topbar = bar
+        return bar
+
     # ── Bandeau presse-papiers ───────────────────────────────────
 
     def _build_clip_banner(self, outer):
         self._clip_banner = QFrame()
         self._clip_banner.setObjectName("card")
         bl = QHBoxLayout(self._clip_banner)
-        bl.setContentsMargins(16, 10, 16, 10)
-        bl.setSpacing(10)
+        bl.setContentsMargins(LAYOUT["page"], SPACE["md"], LAYOUT["page"], SPACE["md"])
+        bl.setSpacing(SPACE["md"])
         glyph = QLabel()
-        glyph.setPixmap(icon("link", T("info"), 18).pixmap(18, 18))
+        glyph.setPixmap(icon("link", T("info"), HEIGHT["icon"]).pixmap(
+            HEIGHT["icon"], HEIGHT["icon"]))
         bl.addWidget(glyph)
         self._clip_lbl = QLabel()
         self._clip_lbl.setObjectName("label_body")
         bl.addWidget(self._clip_lbl, 1)
         # Texte conservé tel quel : l'API de test s'appuie dessus.
-        bl.addWidget(button("⬇ Télécharger", "primary", self._clip_accept))
+        bl.addWidget(button("Télécharger", "primary", self._clip_accept,
+                            icon_name="download"))
         bl.addWidget(button("Ignorer", "secondary", self._clip_dismiss))
         self._clip_banner.setVisible(False)
         wrap = QWidget()
@@ -206,30 +280,9 @@ class MainWindow(QMainWindow):
         sb.setObjectName("sidebar")
         sb.setFixedWidth(self._sidebar_width)
         lay = QVBoxLayout(sb)
-        lay.setContentsMargins(12, 14, 12, 12)
-        lay.setSpacing(4)
-
-        head = QHBoxLayout()
-        head.setSpacing(8)
-        logo = QLabel()
-        logo.setPixmap(icon("download", T("accent_text"), 18).pixmap(18, 18))
-        logo.setFixedSize(30, 30)
-        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        logo.setObjectName("logo_badge")
-        self._logo_badge = logo
-        head.addWidget(logo)
-        brand = QVBoxLayout()
-        brand.setContentsMargins(0, 0, 0, 0)
-        brand.setSpacing(0)
-        self._logo_title = QLabel("PyDM Ultimate")
-        self._logo_title.setObjectName("logo_title")
-        self._logo_sub = QLabel(f"v{APP_VERSION} · DOWNLOADER")
-        self._logo_sub.setObjectName("logo_sub")
-        brand.addWidget(self._logo_title)
-        brand.addWidget(self._logo_sub)
-        head.addLayout(brand, 1)
-        lay.addLayout(head)
-        lay.addSpacing(10)
+        lay.setContentsMargins(SPACE["md"], SPACE["lg"], SPACE["md"], SPACE["lg"])
+        lay.setSpacing(SPACE["xs"])
+        lay.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self._nav_btns = {}
         self._nav_labels = {}
@@ -239,9 +292,9 @@ class MainWindow(QMainWindow):
             lay.addWidget(btn)
             self._nav_btns[pid] = btn
             self._nav_labels[pid] = (glyph, label)
-        lay.addSpacing(12)
 
-        self._service_section = section_label("État des services")
+        lay.addSpacing(SPACE["xl"])
+        self._service_section = section_label("État des services", caption=True)
         lay.addWidget(self._service_section)
         self._service_rows = {}
         for key, label in (("intercept", "Interception"), ("dashboard", "Dashboard"),
@@ -251,7 +304,8 @@ class MainWindow(QMainWindow):
             lay.addWidget(row)
             self._service_rows[key] = row
 
-        self._progress_section = section_label("Progression")
+        lay.addSpacing(SPACE["xl"])
+        self._progress_section = section_label("Progression", caption=True)
         lay.addWidget(self._progress_section)
         self._global_progress = QProgressBar()
         self._global_progress.setRange(0, 100)
@@ -259,6 +313,7 @@ class MainWindow(QMainWindow):
         self._global_progress.setTextVisible(False)
         self._global_progress.setObjectName("progress_thin")
         lay.addWidget(self._global_progress)
+        lay.addSpacing(SPACE["xs"])
         self._global_prog_lbl = QLabel("Aucun téléchargement actif")
         self._global_prog_lbl.setObjectName("label_meta")
         lay.addWidget(self._global_prog_lbl)
@@ -268,36 +323,16 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.sidebar_stats_lbl)
 
         lay.addStretch(1)
-        self._float_btn = button("Fenêtre flottante", "ghost", self._toggle_float,
-                                 icon_name="window",
-                                 tip="Afficher / masquer la mini-fenêtre")
-        lay.addWidget(self._float_btn)
-        self._dash_btn = button("Tableau de bord", "ghost", self._open_dashboard,
-                                icon_name="globe", tip="Ouvrir le tableau de bord web")
-        lay.addWidget(self._dash_btn)
-        bottom = QHBoxLayout()
-        bottom.setSpacing(6)
-        self._collapse_btn = icon_button("chevron-left", self._toggle_sidebar,
-                                         tip="Réduire la barre latérale")
-        bottom.addWidget(self._collapse_btn)
-        self._help_btn = icon_button("inbox", self._show_shortcuts,
-                                     tip="Aide et raccourcis clavier (F1)")
-        self._help_btn.setIcon(icon("list", T("text2"), 18))
-        bottom.addWidget(self._help_btn)
-        bottom.addStretch(1)
-        bottom.addWidget(icon_button("power", self._on_exit, tip="Quitter (Ctrl+Q)",
-                                     color=T("error")))
-        lay.addLayout(bottom)
         self._sidebar = sb
         self._apply_sidebar_state()
         return sb
 
     def _apply_sidebar_state(self):
-        """Replie/déplie la barre : libellés masqués, icônes conservées.
+        """Replie/déplie la barre : largeur animée, icônes conservées.
 
-        En mode replié, tout ce qui n'a pas de sens sans texte (pastilles de
-        service, compteurs, progression) disparaît : la colonne reste une
-        simple barre d'icônes de 76 px, sans résidu visuel.
+        En mode replié tout ce qui n'a pas de sens sans texte disparaît
+        (pastilles de service, progression, compteurs) : la colonne reste une
+        barre d'icônes de 64 px, sans résidu visuel.
         """
         narrow = self._sidebar_width == SIDEBAR_NARROW
         shortcuts = {pid: key for pid, _, _, key in _NAV}
@@ -305,19 +340,24 @@ class MainWindow(QMainWindow):
             _, label = self._nav_labels[pid]
             btn.setText("" if narrow else label)
             btn.setToolTip(f"{label} ({shortcuts[pid]})")
-        for w in (self._logo_title, self._logo_sub, self._service_section,
-                  self._progress_section, self.sidebar_stats_lbl,
-                  self._global_prog_lbl, self._global_progress,
-                  self._float_btn, self._dash_btn):
+        for w in (self._service_section, self._progress_section,
+                  self.sidebar_stats_lbl, self._global_prog_lbl,
+                  self._global_progress):
             w.setVisible(not narrow)
         for row in self._service_rows.values():
             row.setVisible(not narrow)
-        self._sidebar.setFixedWidth(self._sidebar_width)
+        if self._sidebar.isVisible():
+            current = self._sidebar.width()
+            for prop in (b"minimumWidth", b"maximumWidth"):
+                animate(self._sidebar, prop, current, self._sidebar_width,
+                        DURATION["fast"])
+        else:
+            self._sidebar.setFixedWidth(self._sidebar_width)
         self._collapse_btn.setToolTip("Déplier la barre latérale" if narrow
                                       else "Réduire la barre latérale")
         self._collapse_btn.setIcon(
-            icon("chevron-right" if narrow else "chevron-left", T("text2"), 16))
-        self._help_btn.setToolTip("Aide et raccourcis clavier (F1)")
+            icon("chevron-right" if narrow else "chevron-left", T("text2"),
+                 HEIGHT["icon"]))
 
     def _toggle_sidebar(self):
         self._sidebar_width = SIDEBAR_NARROW if self._sidebar_width == SIDEBAR_WIDE \
@@ -341,14 +381,22 @@ class MainWindow(QMainWindow):
         dlg.setObjectName("shortcut_overlay")
         dlg.setMinimumWidth(420)
         lay = QVBoxLayout(dlg)
-        lay.setContentsMargins(20, 18, 20, 18)
-        lay.setSpacing(10)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        body = QFrame()
+        body.setObjectName("dialog_body")
+        shadow(body)
+        inner = QVBoxLayout(body)
+        inner.setContentsMargins(LAYOUT["page"], LAYOUT["card_pad"],
+                                 LAYOUT["page"], LAYOUT["card_pad"])
+        inner.setSpacing(SPACE["md"])
+        lay.addWidget(body)
         title = QLabel("Raccourcis clavier")
         title.setObjectName("page_title")
-        lay.addWidget(title)
+        inner.addWidget(title)
         grid = QGridLayout()
-        grid.setHorizontalSpacing(16)
-        grid.setVerticalSpacing(8)
+        grid.setHorizontalSpacing(SPACE["lg"])
+        grid.setVerticalSpacing(SPACE["sm"])
         for row, (keys, desc) in enumerate(_SHORTCUTS):
             key_lbl = QLabel(keys)
             key_lbl.setObjectName("shortcut_key")
@@ -358,10 +406,10 @@ class MainWindow(QMainWindow):
             desc_lbl.setObjectName("label_body")
             grid.addWidget(key_lbl, row, 0)
             grid.addWidget(desc_lbl, row, 1)
-        lay.addLayout(grid)
-        lay.addSpacing(6)
+        inner.addLayout(grid)
+        inner.addSpacing(SPACE["sm"])
         close = button("Fermer", "primary", dlg.accept)
-        lay.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        inner.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
         dlg.exec()
 
     def _navigate(self, page_id: str):
@@ -370,6 +418,7 @@ class MainWindow(QMainWindow):
         self._current_page = page_id
         self._stack.setCurrentWidget(self._pages[page_id])
         page = self._pages[page_id]
+        page.setFocus(Qt.FocusReason.OtherFocusReason)
         if page_id == "history":
             page.refresh()
         elif page_id == "extension":
@@ -378,7 +427,8 @@ class MainWindow(QMainWindow):
             active = pid == page_id
             btn.setObjectName("nav_item_active" if active else "nav_item")
             glyph = self._nav_labels[pid][0]
-            btn.setIcon(icon(glyph, T("text0") if active else T("text2"), 18))
+            btn.setIcon(icon(glyph, T("text0") if active else T("text2"),
+                             HEIGHT["icon"]))
             btn.style().unpolish(btn)
             btn.style().polish(btn)
 
@@ -386,7 +436,7 @@ class MainWindow(QMainWindow):
         """Thème en direct : détruit l'ancienne UI AVANT de ré-appliquer la feuille de style
         (évite de re-polir des centaines de widgets condamnés), puis reconstruit."""
         import shiboken6
-        themes_mod.CURRENT_THEME = self.config.get("theme", "midnight")
+        theme_mod.CURRENT_THEME = self.config.get("theme", "midnight")
         clear_icon_cache()               # les glyphes sont teintés par le thème
         self.setUpdatesEnabled(False)
         try:
@@ -394,7 +444,7 @@ class MainWindow(QMainWindow):
             if old:
                 self.setCentralWidget(QWidget())
                 shiboken6.delete(old)
-            QApplication.instance().setStyleSheet(build_stylesheet(themes_mod.CURRENT_THEME))
+            QApplication.instance().setStyleSheet(build_stylesheet(theme_mod.CURRENT_THEME))
             self._rebuild_ui(destroy_old=False)
         finally:
             self.setUpdatesEnabled(True)

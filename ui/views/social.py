@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from constants import VIDEO_QUALITIES
 from models import DownloadType
-from themes import T, icon
+from theme import HEIGHT, LAYOUT, SPACE, T, icon
 from ui.card_list import CardList
 from ui.components import (DropZone, PageHeader, PathField, SelectField, UrlBar,
                            button, form_layout, section_label)
@@ -47,8 +47,8 @@ class SocialMediaPage(QWidget):
     def _build_ui(self):
         self.setObjectName("page")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(LAYOUT["page"], SPACE["lg"] + SPACE["xs"], LAYOUT["page"], SPACE["lg"])
+        layout.setSpacing(SPACE['md'])
 
         layout.addWidget(PageHeader(
             "Réseaux sociaux",
@@ -63,7 +63,7 @@ class SocialMediaPage(QWidget):
         layout.addWidget(self.tabs, 3)
 
         head = QHBoxLayout()
-        head.addWidget(section_label("TÉLÉCHARGEMENTS"))
+        head.addWidget(section_label("Téléchargements"))
         head.addStretch(1)
         self.status_lbl = QLabel()
         self.status_lbl.setObjectName("label_meta")
@@ -78,7 +78,7 @@ class SocialMediaPage(QWidget):
         cards_panel = QFrame()
         cards_panel.setObjectName("panel")
         cp = QVBoxLayout(cards_panel)
-        cp.setContentsMargins(12, 12, 12, 12)
+        cp.setContentsMargins(SPACE["md"], SPACE["md"], SPACE["md"], SPACE["md"])
         cp.setSpacing(0)
         cp.addWidget(self.cards, 1)
         layout.addWidget(cards_panel, 4)
@@ -96,19 +96,19 @@ class SocialMediaPage(QWidget):
         w = QWidget()
         lay = QVBoxLayout(w)
         lay.setContentsMargins(0, 12, 0, 0)
-        lay.setSpacing(12)
+        lay.setSpacing(SPACE['md'])
         ui = {}
 
         panel = QFrame()
         panel.setObjectName("panel")
         pl = QVBoxLayout(panel)
-        pl.setContentsMargins(16, 16, 16, 16)
-        pl.setSpacing(10)
+        pl.setContentsMargins(LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"])
+        pl.setSpacing(SPACE['sm'] + 2)
 
         row = QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(SPACE['sm'])
         ui["url"] = UrlBar(f"URL {name}…")
-        ui["url"].setMinimumHeight(38)
+        ui["url"].setMinimumHeight(HEIGHT["control"] - 2)
         ui["url"].returnPressed.connect(lambda n=name: self._download(n))
         row.addWidget(ui["url"], 1)
         row.addWidget(button("Analyser", "secondary", lambda _=False, n=name: self._analyze(n),
@@ -117,7 +117,7 @@ class SocialMediaPage(QWidget):
         pl.addLayout(row)
 
         dz = DropZone(text=f"Glissez une URL {name} ici")
-        dz.setFixedHeight(44)
+        dz.setFixedHeight(HEIGHT["row"])
         dz.urls_dropped.connect(lambda urls, n=name: self._dropped(n, urls))
         pl.addWidget(dz)
 
@@ -127,7 +127,7 @@ class SocialMediaPage(QWidget):
         pl.addWidget(ui["info"])
 
         opts = QHBoxLayout()
-        opts.setSpacing(8)
+        opts.setSpacing(SPACE['sm'])
         ui["quality"] = SelectField(width=200,
                                     items=[(label, label) for label in VIDEO_QUALITIES])
         opts.addWidget(ui["quality"])
@@ -154,7 +154,7 @@ class SocialMediaPage(QWidget):
 
         btn = button(f"Télécharger depuis {name}", "primary",
                      lambda _=False, n=name: self._download(n), icon_name="download")
-        btn.setMinimumHeight(38)
+        btn.setMinimumHeight(HEIGHT["control"] - 2)
         pl.addWidget(btn)
         lay.addWidget(panel)
         lay.addStretch(1)

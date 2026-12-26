@@ -3,7 +3,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QPushButton
 
-from themes import HEIGHT, T, icon
+from theme import HEIGHT, T, icon
 
 _OBJECT = {
     "primary": "btn_primary",
@@ -31,8 +31,8 @@ def button(text: str = "", kind: str = "secondary", callback=None, parent=None,
         fg = T("accent_text") if kind in ("primary", "success") else T("text2")
         if kind == "danger":
             fg = T("error")
-        btn.setIcon(icon(icon_name, fg, 18))
-        btn.setIconSize(QSize(18, 18))
+        btn.setIcon(icon(icon_name, fg, HEIGHT["icon_sm"]))
+        btn.setIconSize(QSize(HEIGHT["icon_sm"], HEIGHT["icon_sm"]))
     if compact:
         btn.setFixedHeight(HEIGHT["compact"])
     elif height:
@@ -41,13 +41,14 @@ def button(text: str = "", kind: str = "secondary", callback=None, parent=None,
 
 
 def icon_button(icon_name: str, callback=None, parent=None, tip: str = "",
-                size: int = 32, color: str = None) -> QPushButton:
+                size: int = HEIGHT["control"], color: str = None,
+                icon_size: int = HEIGHT["icon"]) -> QPushButton:
     """Bouton carré, icône seule (obligatoirement avec une infobulle)."""
     btn = QPushButton(parent)
     btn.setObjectName("btn_icon")
     btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-    btn.setIcon(icon(icon_name, color or T("text2"), 18))
-    btn.setIconSize(QSize(18, 18))
+    btn.setIcon(icon(icon_name, color or T("text2"), icon_size))
+    btn.setIconSize(QSize(icon_size, icon_size))
     btn.setFixedSize(size, size)
     if tip:
         btn.setToolTip(tip)

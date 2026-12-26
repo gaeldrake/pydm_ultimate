@@ -12,7 +12,7 @@ import os
 import time
 from typing import Dict, List
 
-from PySide6.QtCore import QTimer, QUrl, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QScrollArea,
@@ -21,11 +21,13 @@ from PySide6.QtWidgets import (
 
 from constants import VIDEO_QUALITIES
 from models import DownloadStatus
-from ui.components import (DownloadCard, DropZone, EmptyState, PageHeader,
-                           SearchField, SelectField, UrlBar, button, icon_button)
+from ui.components import (ActionRow, DownloadCard, DropZone, EmptyState, KpiTile, PageHeader,
+                           SearchField, SelectField, UrlBar, button, icon_button,
+                           kpi_row)
 from ui.components.dropzone import urls_from_mime
 from ui.widgets import open_item_file, open_item_folder
 from utils import detect_category, detect_filename, detect_platform, extract_urls, format_speed, is_valid_url
+from theme import HEIGHT, LAYOUT, SPACE
 
 # Liste commune (constants.py) + l'option audio spécifique à cette page.
 _QUALITY = [(label, label) for label in VIDEO_QUALITIES] + [("Audio seulement", "audio_only")]
@@ -65,7 +67,7 @@ class DownloadsPage(QWidget):
         # ── En-tête : titre + recherche + filtre ─────────────────────
         head_wrap = QWidget()
         head = QVBoxLayout(head_wrap)
-        head.setContentsMargins(24, 20, 24, 12)
+        head.setContentsMargins(LAYOUT["page"], SPACE["lg"] + SPACE["xs"], LAYOUT["page"], SPACE["md"])
         head.setSpacing(0)
         self.header = PageHeader("Téléchargements", "", icon_name="download")
         self.search = SearchField("Rechercher un fichier ou une URL…", width=210)
@@ -83,11 +85,11 @@ class DownloadsPage(QWidget):
         hero = QFrame()
         hero.setObjectName("hero")
         hv = QVBoxLayout(hero)
-        hv.setContentsMargins(16, 16, 16, 16)
-        hv.setSpacing(10)
+        hv.setContentsMargins(LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"])
+        hv.setSpacing(SPACE['sm'])
 
         row = QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(SPACE['sm'])
         self.url_input = UrlBar()
         self.url_input.returnPressed.connect(self._add_from_input)
         self.url_input.textChanged.connect(self._on_url_changed)
@@ -103,7 +105,7 @@ class DownloadsPage(QWidget):
         hv.addLayout(row)
 
         opts = QHBoxLayout()
-        opts.setSpacing(8)
+        opts.setSpacing(SPACE['sm'])
         self.quality_combo = SelectField(width=210)
         for label, _ in _QUALITY:
             self.quality_combo.addItem(label)
@@ -116,7 +118,7 @@ class DownloadsPage(QWidget):
 
         hero_wrap = QWidget()
         hw = QHBoxLayout(hero_wrap)
-        hw.setContentsMargins(24, 0, 24, 12)
+        hw.setContentsMargins(LAYOUT["page"], 0, LAYOUT["page"], SPACE["md"])
         hw.addWidget(hero)
         page.addWidget(hero_wrap)
 
@@ -124,37 +126,47 @@ class DownloadsPage(QWidget):
         ctrl = QFrame()
         ctrl.setObjectName("toolbar")
         cl = QHBoxLayout(ctrl)
-        cl.setContentsMargins(24, 6, 24, 6)
-        cl.setSpacing(8)
-        cl.addWidget(button("Reprendre tout", "secondary", self.manager.resume_all,
-                            tip="Reprendre tous les téléchargements en pause",
-                            icon_name="play"))
-        cl.addWidget(button("Pause tout", "secondary", self.manager.pause_all,
-                            tip="Mettre tous les téléchargements en pause",
-                            icon_name="pause"))
-        cl.addWidget(button("Réessayer", "secondary", self.manager.retry_failed,
-                            tip="Relancer les téléchargements échoués",
-                            icon_name="refresh"))
-        cl.addWidget(button("Nettoyer", "ghost", self.manager.clear_completed,
-                            tip="Retirer les téléchargements terminés (fichiers conservés)",
-                            icon_name="trash"))
-        cl.addWidget(button("Export CSV", "ghost", self._export_csv,
-                            tip="Exporter l'historique complet en CSV",
-                            icon_name="list"))
-        cl.addStretch(1)
+        cl.setContentsMargins(LAYOUT["page"], SPACE["xs"], LAYOUT["page"],
+                              SPACE["xs"])
+        cl.setSpacing(0)
+        self.toolbar_actions = ActionRow([
+            button("Reprendre tout", "secondary", self.manager.resume_all,
+                   tip="Reprendre tous les téléchargements en pause",
+                   icon_name="play"),
+            button("Pause tout", "secondary", self.manager.pause_all,
+                   tip="Mettre tous les téléchargements en pause",
+                   icon_name="pause"),
+            button("Réessayer", "secondary", self.manager.retry_failed,
+                   tip="Relancer les téléchargements échoués",
+                   icon_name="refresh"),
+            button("Nettoyer", "ghost", self.manager.clear_completed,
+                   tip="Retirer les téléchargements terminés (fichiers conservés)",
+                   icon_name="trash"),
+            button("Export CSV", "ghost", self._export_csv,
+                   tip="Exporter l'historique complet en CSV",
+                   icon_name="list"),
+        ])
+        self.toolbar_actions.add_stretch()
+        cl.addWidget(self.toolbar_actions, 1)
+        cl.addSpacing(SPACE["sm"])
         cl.addWidget(icon_button("folder", self._open_download_dir,
-                                 tip="Ouvrir le dossier de téléchargement"))
+                                 tip="Ouvrir le dossier de téléchargement"),
+                     0, Qt.AlignmentFlag.AlignTop)
         page.addWidget(ctrl)
 
-        # ── Zone de dépôt (affordance discrète) ─────────────────────
-        drop_wrap = QWidget()
-        dl = QHBoxLayout(drop_wrap)
-        dl.setContentsMargins(24, 8, 24, 0)
-        self._drop_zone = DropZone(text="Glissez-déposez vos liens ici")
-        self._drop_zone.setFixedHeight(44)
-        self._drop_zone.urls_dropped.connect(self.add_urls)
-        dl.addWidget(self._drop_zone)
-        page.addWidget(drop_wrap)
+        # ── Chiffres clés (grille 4 colonnes → 2 quand la fenêtre rétrécit)
+        kpi_wrap = QWidget()
+        kw = QVBoxLayout(kpi_wrap)
+        kw.setContentsMargins(LAYOUT["page"], SPACE["md"], LAYOUT["page"], 0)
+        kw.setSpacing(0)
+        self.kpi_active = KpiTile("En cours", "0", "téléchargements actifs")
+        self.kpi_queued = KpiTile("En attente", "0", "dans la file")
+        self.kpi_done = KpiTile("Terminés", "0", "fichiers prêts")
+        self.kpi_speed = KpiTile("Vitesse totale", "0 B/s", "débit cumulé")
+        self.kpi_grid = kpi_row(self.kpi_active, self.kpi_queued,
+                                self.kpi_done, self.kpi_speed)
+        kw.addWidget(self.kpi_grid)
+        page.addWidget(kpi_wrap)
 
         # ── Liste ───────────────────────────────────────────────────
         scroll = QScrollArea()
@@ -162,12 +174,17 @@ class DownloadsPage(QWidget):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.cards_widget = QWidget()
         self.cards_layout = QVBoxLayout(self.cards_widget)
-        self.cards_layout.setContentsMargins(24, 12, 24, 12)
-        self.cards_layout.setSpacing(8)
+        self.cards_layout.setContentsMargins(LAYOUT["page"], SPACE["md"],
+                                        LAYOUT["page"], SPACE["md"])
+        self.cards_layout.setSpacing(SPACE['sm'])
         self.empty_lbl = EmptyState(
             "download", "Aucun téléchargement",
             "Collez une URL ci-dessus, glissez un fichier ici ou reprenez le "
             "presse-papiers.", "Coller le presse-papiers", self._paste_url)
+        self._drop_zone = DropZone(text="Glissez-déposez vos liens ici")
+        self._drop_zone.setFixedHeight(HEIGHT["row"])
+        self._drop_zone.urls_dropped.connect(self.add_urls)
+        self.cards_layout.addWidget(self._drop_zone)
         self.cards_layout.addWidget(self.empty_lbl)
         self.cards_layout.addStretch(1)
         scroll.setWidget(self.cards_widget)
@@ -379,6 +396,9 @@ class DownloadsPage(QWidget):
             card.setVisible(ok)
             shown += ok
         self.empty_lbl.setVisible(shown == 0)
+        # Quand rien n'est listé, l'état vide porte déjà le message de dépôt :
+        # on masque la bande dédiée pour ne pas répéter l'affordance.
+        self._drop_zone.setVisible(shown > 0)
         if not self._cards:
             self.empty_lbl.title_lbl.setText("Aucun téléchargement")
             self.empty_lbl.setText(
@@ -403,6 +423,12 @@ class DownloadsPage(QWidget):
 
     def _update_stats(self):
         s = self.manager.get_statistics()
+        self.kpi_active.set_value(str(s['active']))
+        self.kpi_queued.set_value(str(s['queued']))
+        self.kpi_done.set_value(str(s['completed']))
+        self.kpi_speed.set_value(format_speed(s['total_speed']))
+        self.kpi_active.set_accent("accent" if s['active'] else "text0")
+        self.kpi_queued.set_accent("warning" if s['queued'] else "text0")
         self.stats_lbl.setText(
             f"Total {s['total']} · Actifs {s['active']} · En attente {s['queued']} · "
             f"Terminés {s['completed']} · ⚡ {format_speed(s['total_speed'])}")

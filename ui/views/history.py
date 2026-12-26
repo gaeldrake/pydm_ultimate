@@ -15,9 +15,10 @@ from PySide6.QtWidgets import (
     QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from ui.components import (EmptyState, PageHeader, SearchField, SelectField,
+from ui.components import (ActionRow, EmptyState, PageHeader, SearchField, SelectField,
                            button)
 from utils import format_size
+from theme import HEIGHT, LAYOUT, SPACE
 
 _ROLE = Qt.ItemDataRole.UserRole
 _COLS = ["Fichier", "Plateforme", "Taille", "Date", "Catégorie", "Type", "URL"]
@@ -52,8 +53,8 @@ class HistoryPage(QWidget):
     def _build_ui(self):
         self.setObjectName("page")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(LAYOUT["page"], SPACE["lg"] + SPACE["xs"], LAYOUT["page"], SPACE["lg"])
+        layout.setSpacing(SPACE['md'])
 
         self.header = PageHeader("Historique", "Tout ce qui a été téléchargé, "
                                  "interrogeable et exportable.", icon_name="clock")
@@ -71,7 +72,7 @@ class HistoryPage(QWidget):
         layout.addWidget(self.header)
 
         flt = QHBoxLayout()
-        flt.setSpacing(8)
+        flt.setSpacing(SPACE['sm'])
         self.search_input = SearchField("Rechercher un nom de fichier ou une URL…", width=280)
         self.search_input.textChanged.connect(self._fill)
         flt.addWidget(self.search_input, 1)
@@ -101,6 +102,7 @@ class HistoryPage(QWidget):
         self.table.setAlternatingRowColors(False)
         self.table.setShowGrid(False)
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(HEIGHT["row"])
         self.table.setSortingEnabled(True)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
@@ -118,8 +120,6 @@ class HistoryPage(QWidget):
         self.empty_state.setVisible(False)
         layout.addWidget(self.empty_state, 1)
 
-        act = QHBoxLayout()
-        act.setSpacing(8)
         self.b_file = button("Ouvrir le fichier", "secondary", self._open_file,
                              icon_name="external")
         self.b_dir = button("Ouvrir le dossier", "secondary", self._open_dir,
@@ -131,10 +131,8 @@ class HistoryPage(QWidget):
         self.b_del = button("Supprimer la ligne", "danger", self._delete_row,
                             icon_name="trash")
         self._sel_btns = [self.b_file, self.b_dir, self.b_again, self.b_copy, self.b_del]
-        for b in self._sel_btns:
-            act.addWidget(b)
-        act.addStretch()
-        layout.addLayout(act)
+        self.actions = ActionRow(self._sel_btns)
+        layout.addWidget(self.actions)
         self._sel_changed()
 
     def _on_event(self, event, data):

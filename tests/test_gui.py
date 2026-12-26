@@ -227,7 +227,7 @@ def test_09_extension_page_generate_and_test():
 
 def test_10_clipboard_banner_and_drop_and_intercept():
     WIN._navigate("downloads"); WIN._clip_seen.clear(); QApplication.clipboard().setText(U("/f/doc.pdf")); WIN._check_clipboard()
-    assert WIN._clip_banner.isVisibleTo(WIN); click(WIN, "Télécharger", idx=[b.text() for b in buttons(WIN, "Télécharger")].index("⬇ Télécharger"))
+    assert WIN._clip_banner.isVisibleTo(WIN); click(WIN, "Télécharger", idx=[b.text() for b in buttons(WIN, "Télécharger")].index("Télécharger"))
     wait(lambda: any(d.url == U("/f/doc.pdf") for d in MGR.downloads)); assert not WIN._clip_banner.isVisibleTo(WIN)
     WIN._clip_seen.clear(); QApplication.clipboard().setText(U("/f/clip.mp4")); WIN._check_clipboard(); click(WIN, "Ignorer"); assert not WIN._clip_banner.isVisibleTo(WIN)
     cfg.update({"clipboard_monitoring": False}); QApplication.clipboard().setText("http://a.b/c.zip"); WIN._check_clipboard(); assert not WIN._clip_banner.isVisibleTo(WIN); cfg.update({"clipboard_monitoring": True})

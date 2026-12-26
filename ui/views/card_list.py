@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QFrame, QLabel, QMessageBox, QScrollArea,
 
 from models import DownloadStatus
 from ui.widgets import DownloadCard, open_item_file, open_item_folder
+from theme import SPACE
 
 
 class CardList(QScrollArea):
@@ -27,7 +28,7 @@ class CardList(QScrollArea):
         body = QWidget()
         self._lay = QVBoxLayout(body)
         self._lay.setContentsMargins(0, 0, 0, 0)
-        self._lay.setSpacing(8)
+        self._lay.setSpacing(SPACE['sm'])
         self._empty = QLabel(empty_text)
         self._empty.setObjectName("empty_hint")
         self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)

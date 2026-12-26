@@ -3,7 +3,7 @@ from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
 from PySide6.QtWidgets import (QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
                                QVBoxLayout, QWidget)
 
-from themes import DURATION, T, icon
+from theme import DURATION, HEIGHT, SPACE, T, icon
 from ui.components.buttons import icon_button
 
 MAX_VISIBLE = 4
@@ -21,7 +21,7 @@ class Toast(QFrame):
 
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 10, 8, 10)
-        row.setSpacing(10)
+        row.setSpacing(SPACE['sm'] + 2)
 
         glyph = {
             "success": ("check", T("success")),
@@ -29,13 +29,14 @@ class Toast(QFrame):
             "warning": ("alert", T("warning")),
         }.get(kind, ("inbox", T("info")))
         ic = QLabel()
-        ic.setPixmap(icon(glyph[0], glyph[1], 18).pixmap(18, 18))
-        ic.setFixedWidth(20)
+        ic.setPixmap(icon(glyph[0], glyph[1], HEIGHT["icon"]).pixmap(
+            HEIGHT["icon"], HEIGHT["icon"]))
+        ic.setFixedWidth(HEIGHT["icon"] + SPACE["xs"])
         row.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
 
         texts = QVBoxLayout()
         texts.setContentsMargins(0, 0, 0, 0)
-        texts.setSpacing(2)
+        texts.setSpacing(SPACE['xs'] // 2)
         self.title_lbl = QLabel(title)
         self.title_lbl.setObjectName("toast_title")
         self.title_lbl.setWordWrap(True)
@@ -99,7 +100,7 @@ class ToastCenter(QWidget):
         self.setObjectName("toast_layer")
         self._lay = QVBoxLayout(self)
         self._lay.setContentsMargins(0, 0, 0, 0)
-        self._lay.setSpacing(8)
+        self._lay.setSpacing(SPACE['sm'])
         self._lay.addStretch(1)
         self._toasts = []
         self.hide()

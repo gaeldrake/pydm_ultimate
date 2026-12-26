@@ -4,6 +4,7 @@ from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QLabel
 
 from utils import extract_urls
+from theme import HEIGHT, SPACE
 
 
 def urls_from_mime(mime) -> list:
@@ -23,7 +24,7 @@ class DropZone(QLabel):
         self.setObjectName("drop_zone")
         self.setAcceptDrops(True)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setMinimumHeight(56)
+        self.setMinimumHeight(HEIGHT["row"] + SPACE["md"])
         self.setText(text)
         self.setAccessibleName("Zone de glisser-déposer")
 

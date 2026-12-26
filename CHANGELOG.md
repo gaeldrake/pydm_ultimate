@@ -1,3 +1,117 @@
+# Changelog — v4.4
+
+Refonte complète de l'interface. **Aucune fonctionnalité retirée, aucune ligne
+de logique métier modifiée** (`managers/`, `engines/`, `services/`, `config.py`).
+Détail du système de design : [`docs/UI.md`](docs/UI.md).
+
+## Design
+
+* **Un seul accent** (indigo `#4F46E5`) + neutres + 4 couleurs d'état, à la
+  place des 6 thèmes disparates dont deux doublons. Trois thèmes restent :
+  **Midnight**, **Ocean**, **Light**.
+* **Contrastes corrigés** : `text3` 2.09:1 → 4.98:1, blanc sur l'accent
+  3.34:1 → 6.29:1, texte sur l'accent secondaire 2.74:1 → ≥ 6:1. Tous les
+  textes dépassent 4.5:1 sur chaque surface.
+* **Échelle typographique** unique (24/18/15/13/11/10 px), grille d'espacement
+  4→48 px, rayons 6/8/12/16, hauteurs de contrôle 28/34/36/40/64.
+* **Une feuille de style unique** (`themes.build_stylesheet`) : plus aucun
+  `setStyleSheet` dans `ui/` (l'ancienne interface en comptait ~68, dont 21
+  dans la fenêtre flottante).
+* **Jeu d'icônes unique** : 28 glyphes vectoriels dessinés par `QPainter`
+  (toutes les icônes emoji ont disparu, 132 occurrences).
+
+## Architecture
+
+* `themes.py` : palettes + tokens + QSS + icônes (une seule porte d'entrée).
+* `ui/components/` : 9 modules réutilisables (boutons, champs, badges, en-tête,
+  barre latérale, carte, glisser-déposer, état vide, notifications).
+* `ui/views/` : les six écrans, `card_list.py`, `float_window.py`.
+* `ui/pages/`, `ui/widgets.py`, `ui/card_list.py`, `ui/float_window.py` :
+  ré-exports de compatibilité — les anciens imports (et `tests/test_gui.py`)
+  fonctionnent sans modification.
+
+## Interface
+
+* **Barre latérale** de navigation (6 destinations, état actif explicite,
+  repliable 240 ↔ 76 px, état des services avec pastilles colorées, progression
+  globale, thème et compteurs sans emoji).
+* **En-tête de page** homogène (icône, titre, sous-titre, actions à droite) sur
+  les six écrans ; les actions principales sont toujours visibles.
+* **Zone d'URL** en vedette sur Téléchargements, glisser-déposer 44 px, bouton
+  principal accentué.
+* **Tableaux** sans grille, en-têtes discrets, lignes sélectionnables, colonnes
+  de statut colorées.
+* **États vides actionnables** (`EmptyState`) sur Téléchargements, YouTube,
+  Réseaux sociaux et Historique ; l'ancien libellé centré est remplacé partout.
+* **Notifications non bloquantes** (toasts) en bas à droite avec barre latérale
+  colorée, fermeture, empilement max 4 ; les échecs indiquent quoi faire.
+* **Fenêtre flottante** reconstruite : en-tête, lignes compactes, boutons
+  pause/retirer icônés, champ d'ajout rapide avec validation visuelle.
+* **Paramètres** en cartes de section, champs alignés à gauche, compteurs
+  calibrés, barre d'action fixe (Enregistrer / Valeurs par défaut).
+
+## Corrigé (rendu)
+
+* Champs sans flèches ni coches : les sous-contrôles (`QComboBox::down-arrow`,
+  `QSpinBox` up/down, `QCheckBox::indicator:checked`) utilisent désormais des
+  assets SVG générés à l'exécution — plus aucun indicateur invisible.
+* En-tête de page qui s'étirait quand la liste était vide (Historique).
+* Textes repliés qui se chevauchaient dans les états vides (hauteur calculée
+  sur la largeur réelle).
+* Toasts sans fond (sélecteurs QSS non groupés) et hauteur tronquée.
+* Libellés de formulaire alignés à droite, cases à cocher décalées dans la
+  colonne des valeurs.
+* Barre de statut et infobulles en double avec la nouvelle barre latérale.
+
+# Changelog — v4.2 → v4.3
+
+Correctifs issus de l'audit (`AUDIT.md`). Aucun changement d'interface.
+
+## Corrigé (bloquants)
+* **Démarrage impossible après une installation propre** : `Pillow` manquait dans
+  `requirements.txt` alors que `extension/generator.py` l'importait au chargement.
+  Pillow devient une dépendance déclarée **et optionnelle** : import paresseux,
+  extension générée sans icônes si absent (message explicite dans la page Extension).
+* **Historique effacé qui ressuscitait** : `history.json` était ré-importé au
+  redémarrage suivant, la table étant vide. Le fichier est désormais **archivé**
+  (`history.json.migrated`) après migration, y compris si la base était déjà peuplée.
+
+## Corrigé (données)
+* **Export CSV incomplet** : il ne contenait que le cache mémoire (1 000 lignes).
+  L'export parcourt maintenant toute la base SQLite (curseur stable) et neutralise
+  les amorces de formules (`=`, `+`, `-`, `@`) pour éviter l'injection Excel.
+* **Recherche/tri de l'historique** : filtres exécutés en SQL (`LIKE`, `COLLATE
+  NOCASE`, index dédiés), pagination par paliers de 500 et total réel affiché
+  (`n / total`). `search_history`, `count_history`, `history_stats` et
+  `delete_history(entry_id=…)` sont désormais réellement utilisés.
+* **Doublons de téléchargements vidéo** : `find_duplicate()` comparait les
+  libellés de qualité ; « 1080p » et « 1080p (Full HD) » créaient deux entrées.
+  La comparaison se fait sur la hauteur cible (`quality_height`).
+
+## Corrigé (comportement)
+* **Une seule table de qualités** (`constants.VIDEO_QUALITY_CHOICES` /
+  `AUDIO_QUALITY_CHOICES`) utilisée par les pages Téléchargements, YouTube,
+  Réseaux sociaux et Paramètres ; la 4K/8K est de nouveau sélectionnable.
+* **Fin de téléchargement** : le futur interne est retiré **avant** la publication
+  de `COMPLETED` (échec intermittent des tests, ~1/15).
+* **Nom provisoire** : « (analyse en cours…) » est remplacé par un nom réel quand
+  l'analyse vidéo échoue ; statut `EXTRACTING` libellé « Préparation… ».
+* **Playlists** : `save_path` peut désigner un dossier ; les boutons « Ouvrir le
+  fichier » / « Supprimer le fichier » ne s'affichent que pour un vrai fichier.
+* **Régler les options YouTube** dans Paramètres recharge immédiatement la page.
+* **Chiffrement des secrets** mémoïsé (plus de re-chiffrement toutes les 2 s) et
+  avertissement explicite quand `cryptography` manque (aucun secret en clair).
+* **Playlists `1-3, 5`** acceptées (espaces tolérés) ; intervalles inversés refusés.
+* **Plus d'installation `pip` implicite au démarrage** : vérification + message ;
+  installation seulement avec `PYDM_AUTO_INSTALL=1`.
+
+## Ajouté
+* `tests/test_regressions.py` (18 tests) verrouillant les correctifs ci-dessus.
+* `requirements-dev.txt`, `pyproject.toml`, CI GitHub Actions (3.11/3.12),
+  `.gitignore` (fin du versionnement des 33 `.pyc`).
+* `tests/run_all.py` : résumé fiable, FFmpeg du venv dans le `PATH`, mode
+  « une seule suite », indices en cas de dépendance manquante.
+
 # Changelog — v4.1 → v4.2
 
 ## Corrigé (bugs critiques)

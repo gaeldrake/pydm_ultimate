@@ -24,14 +24,14 @@ from urllib.parse import unquote, urlsplit, urlunsplit
 from PySide6.QtCore import QObject, Signal
 
 from config import ConfigManager, DownloadDatabase
-from constants import TEMP_DIR
+from constants import TEMP_DIR, quality_key
 from engines.common import Throttle
 from engines.ftp_engine import FTPEngine, part_path
 from engines.http_engine import HTTPDownloadEngine
 from engines.video_engine import VideoEngine
 from models import DownloadItem, DownloadStatus, DownloadType
 from utils import (
-    category_dir, clean_filename, detect_category, detect_filename,
+    category_dir, clean_filename, csv_safe, detect_category, detect_filename,
     detect_platform, is_valid_url,
 )
 
@@ -39,6 +39,8 @@ logger = logging.getLogger("PyDM_Ultimate")
 
 _VIDEO_PLATFORMS = ("youtube", "facebook", "pinterest", "instagram", "tiktok")
 _TERMINAL = (DownloadStatus.COMPLETED, DownloadStatus.CANCELLED)
+# Nom provisoire d'une vidéo dont les métadonnées ne sont pas encore connues.
+PLACEHOLDER_FILENAME = "(analyse en cours…)"
 
 
 class DownloadManager(QObject):
@@ -119,6 +121,11 @@ class DownloadManager(QObject):
             return
         item.status = status
         self._dirty = True
+        if status == DownloadStatus.FAILED and item.filename == PLACEHOLDER_FILENAME:
+            # Ne jamais laisser « (analyse en cours…) » comme nom définitif.
+            item.filename = detect_filename(item.url)
+            if item.save_path and os.path.basename(item.save_path) == PLACEHOLDER_FILENAME:
+                item.save_path = os.path.join(os.path.dirname(item.save_path), item.filename)
         self._notify_ui("status", did)
         if status == DownloadStatus.FAILED:
             if item.options.pop("_html_page", None) and not item.options.get("_video_tried"):
@@ -133,6 +140,12 @@ class DownloadManager(QObject):
         item = self.get_download(did)
         if not item:
             return
+        # Le moteur signale la fin AVANT que son futur ne soit résolu. On retire
+        # donc le futur ici, AVANT de publier COMPLETED : sinon l'UI (et les
+        # tests) peuvent voir un téléchargement « terminé » alors que le
+        # gestionnaire le croit encore en cours (échec intermittent ~1/15).
+        with self._lock:
+            self._futures.pop(did, None)
         item.status = DownloadStatus.COMPLETED
         entry = {
             "timestamp": datetime.now().isoformat(timespec="microseconds"),
@@ -163,7 +176,7 @@ class DownloadManager(QObject):
             item.download_type = DownloadType.VIDEO
             item.save_dir = item.save_dir or os.path.dirname(item.save_path) \
                 or self.config.get("download_directory")
-            item.filename = "(analyse en cours…)"
+            item.filename = PLACEHOLDER_FILENAME
             item.filename_auto = False
             item.error_message = ""
             item.status = DownloadStatus.QUEUED
@@ -222,7 +235,9 @@ class DownloadManager(QObject):
                     if d.download_type == DownloadType.VIDEO:
                         if extract_audio is not None and d.video_extract_audio != bool(extract_audio):
                             continue
-                        if quality is not None and d.video_quality != quality:
+                        # « 1080p » et « 1080p (Full HD) » sont la MÊME qualité :
+                        # on compare la hauteur cible, jamais le libellé.
+                        if quality is not None and quality_key(d.video_quality) != quality_key(quality):
                             continue
                     return d
         return None
@@ -289,7 +304,7 @@ class DownloadManager(QObject):
             category = "Music" if extract_audio else "Video"
             if not save_dir:
                 save_dir = category_dir(base_dir, category) if auto_cat else base_dir
-            filename = clean_filename(filename, "") or "(analyse en cours…)"
+            filename = clean_filename(filename, "") or PLACEHOLDER_FILENAME
             full = os.path.join(save_dir, filename)
         else:
             if filename:
@@ -500,8 +515,32 @@ class DownloadManager(QObject):
             self.history = [h for h in self.history
                             if not (h.get("url") == entry.get("url")
                                     and h.get("timestamp") == entry.get("timestamp"))]
-        self.db.delete_history(entry.get("url", ""), entry.get("timestamp", ""))
+        self.db.delete_history(entry.get("url", ""), entry.get("timestamp", ""),
+                               entry_id=entry.get("id"))
         self._notify_ui("refresh", None)
+
+    # ── Historique : lecture indexée (UI / export) ───────────────
+
+    def search_history(self, limit: int = 500, offset: int = 0, **filters) -> List[dict]:
+        """Recherche SQL paginée. Remplace le scan Python de HistoryPage."""
+        try:
+            return self.db.search_history(limit=limit, offset=offset, **filters)
+        except Exception as e:                       # DB fermée / verrouillée
+            logger.error(f"Recherche historique impossible: {e}")
+            return []
+
+    def history_count(self, **filters) -> int:
+        try:
+            return self.db.count_history(**filters)
+        except Exception as e:
+            logger.error(f"Comptage historique impossible: {e}")
+            return 0
+
+    def history_stats(self) -> dict:
+        try:
+            return self.db.history_stats()
+        except Exception:
+            return {"total": 0, "completed": 0, "failed": 0, "bytes": 0}
 
     # ── Persistance ──────────────────────────────────────────────
 
@@ -534,19 +573,35 @@ class DownloadManager(QObject):
         }
 
     def export_history_csv(self, filepath: str) -> bool:
+        """Exporte TOUT l'historique (base SQLite), pas seulement le cache.
+
+        Les cellules sont neutralisées contre l'injection de formules Excel.
+        """
         cols = ["timestamp", "filename", "url", "size", "date", "path",
                 "category", "type", "platform", "status"]
         try:
-            with self._lock:
-                rows = list(self.history)
             with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
                 w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
                 w.writeheader()
-                w.writerows(rows)
+                for row in self.db.iter_history():
+                    w.writerow({k: csv_safe(row.get(k)) for k in cols})
             return True
         except Exception as e:
             logger.error(f"Export CSV erreur: {e}")
-            return False
+            # Repli : au moins le cache mémoire (jamais d'échec silencieux).
+            try:
+                with self._lock:
+                    rows = list(self.history)
+                if not rows:
+                    return False
+                with open(filepath, "w", newline="", encoding="utf-8-sig") as f:
+                    w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
+                    w.writeheader()
+                    w.writerows({k: csv_safe(r.get(k)) for k in cols} for r in rows)
+                return True
+            except Exception as e2:
+                logger.error(f"Export CSV (repli) erreur: {e2}")
+                return False
 
     # ── Scheduler ────────────────────────────────────────────────
 

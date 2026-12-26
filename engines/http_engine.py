@@ -134,7 +134,12 @@ class HTTPDownloadEngine:
             headers["Referer"] = ref
         proxy = self.config.get("proxy", "") or None
         if proxy and not proxy.lower().startswith(("http://", "https://")):
-            proxy = None                         # SOCKS non géré par aiohttp
+            # aiohttp ne gère que les proxies HTTP(S) sans aiohttp_socks.
+            if not getattr(self, "_socks_warned", False):
+                self._socks_warned = True
+                logger.warning("Proxy « %s » ignoré : seuls les proxies HTTP(S) sont "
+                               "pris en charge pour HTTP/FTP (aiohttp).", proxy)
+            proxy = None
         return url, headers, auth, proxy
 
     def _session(self, nconn: int) -> aiohttp.ClientSession:

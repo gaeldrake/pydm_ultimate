@@ -6,11 +6,12 @@ bootstrap.py avant l'installation des dépendances dans certains cas.
 Aucune dépendance UI ici.
 """
 
+import re
 from pathlib import Path
 
 # ── App meta ─────────────────────────────────────────────────────
 APP_NAME    = "PyDM Ultimate"
-APP_VERSION = "4.2"
+APP_VERSION = "4.4"
 
 # ── Directories ──────────────────────────────────────────────────
 # On garde volontairement le chemin historique ~/.pydm_ultimate :
@@ -92,14 +93,57 @@ PLATFORM_PATTERNS = {
 
 
 # ── YouTube quality / format lists (source unique de vérité) ────
-VIDEO_QUALITIES = [
-    '4320p (8K)', '2160p (4K)', '1440p (2K)', '1080p (Full HD)',
-    '720p (HD)', '480p', '360p', '240p', '144p', 'Best Available',
+# SOURCE UNIQUE DE VÉRITÉ : les pages (Téléchargements, YouTube, Réseaux
+# sociaux, Paramètres) et les moteurs doivent utiliser ces tables.
+# (libellé affiché, hauteur en pixels ; None = meilleure qualité disponible)
+VIDEO_QUALITY_CHOICES = [
+    ("Meilleure qualité", None),
+    ("4320p (8K)",        4320),
+    ("2160p (4K)",        2160),
+    ("1440p (2K)",        1440),
+    ("1080p (Full HD)",   1080),
+    ("720p (HD)",         720),
+    ("480p",              480),
+    ("360p",              360),
+    ("240p",              240),
+    ("144p",              144),
 ]
-AUDIO_QUALITIES = ['320 kbps', '256 kbps', '192 kbps',
-                   '128 kbps', '96 kbps', '64 kbps']
-VIDEO_FORMATS   = ['MP4', 'MKV', 'WEBM', 'AVI', 'MOV']
+AUDIO_QUALITY_CHOICES = [
+    ("320 kbps", 320), ("256 kbps", 256), ("192 kbps", 192),
+    ("128 kbps", 128), ("96 kbps", 96), ("64 kbps", 64),
+]
+VIDEO_QUALITIES = [label for label, _ in VIDEO_QUALITY_CHOICES]
+AUDIO_QUALITIES = [label for label, _ in AUDIO_QUALITY_CHOICES]
+VIDEO_FORMATS   = ['MP4', 'MKV', 'WEBM', 'MOV']
 AUDIO_FORMATS   = ['MP3', 'M4A', 'FLAC', 'WAV', 'AAC', 'OPUS']
+
+_BEST_WORDS = {"", "best", "best available", "meilleure qualité", "meilleure",
+               "max", "qualité maximale"}
+
+
+def quality_height(value) -> "int | None":
+    """Hauteur cible en pixels, ou None pour « meilleure disponible ».
+
+    Accepte les libellés d'UI ("1080p (Full HD)"), les valeurs de config
+    ("best", "Meilleure qualité"), les entiers et None. Utilisé à la fois par
+    le moteur vidéo et par la détection de doublons : c'est ce qui garantit
+    que "1080p" et "1080p (Full HD)" désignent le MÊME téléchargement.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value or None
+    q = str(value).strip().lower()
+    if not q or q in _BEST_WORDS:
+        return None
+    m = re.search(r"(\d{3,4})", q)
+    return int(m.group(1)) if m else None
+
+
+# Alias explicite : la « clé » de comparaison des téléchargements vidéo.
+quality_key = quality_height
 
 COMMON_SUBTITLE_LANGS = [
     ("en", "English"), ("fr", "Français"), ("es", "Español"), ("de", "Deutsch"),
@@ -141,7 +185,7 @@ DEFAULT_SETTINGS = {
     "minimize_to_tray":          True,
 
     # ── Vidéo (générique, utilisé par la page Téléchargements) ─
-    "video_default_quality": "best",
+    "video_default_quality": "Meilleure qualité",
     "video_extract_audio":   False,
 
     # ── YouTube ────────────────────────────────────────────────

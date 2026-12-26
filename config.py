@@ -102,7 +102,20 @@ _KEY_FILE = APP_DIR / ".secret.key"
 _SECRET_FIELDS = ("ftp_password", "headers")
 
 
+_FERNET = None
+_FERNET_READY = False
+_FERNET_WARNED = False
+# (champ, clair) -> jeton : évite de re-chiffrer tout downloads.json toutes les 2 s.
+_ENC_CACHE: Dict[tuple, str] = {}
+_ENC_LOCK = threading.Lock()
+
+
 def _fernet():
+    """Instance Fernet mémoïsée (une seule lecture de clé par processus)."""
+    global _FERNET, _FERNET_READY
+    if _FERNET_READY:
+        return _FERNET
+    _FERNET_READY = True
     try:
         from cryptography.fernet import Fernet
     except ImportError:
@@ -115,13 +128,30 @@ def _fernet():
             fd = os.open(str(_KEY_FILE), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "wb") as f:
                 f.write(key)
-        return Fernet(key)
+        _FERNET = Fernet(key)
     except Exception as e:
         logger.warning(f"Clé de chiffrement indisponible: {e}")
-        return None
+        _FERNET = None
+    return _FERNET
+
+
+def _encrypt_cached(f, field: str, value) -> str:
+    plain = json.dumps(value, sort_keys=True)
+    key = (field, plain)
+    with _ENC_LOCK:
+        hit = _ENC_CACHE.get(key)
+    if hit is not None:
+        return hit
+    token = "enc:" + f.encrypt(plain.encode()).decode()
+    with _ENC_LOCK:
+        if len(_ENC_CACHE) > 512:          # borne mémoire (jetons de 200 o)
+            _ENC_CACHE.clear()
+        _ENC_CACHE[key] = token
+    return token
 
 
 def protect_item_dict(d: dict) -> dict:
+    global _FERNET_WARNED
     d = dict(d)
     f = _fernet()
     for k in _SECRET_FIELDS:
@@ -129,9 +159,17 @@ def protect_item_dict(d: dict) -> dict:
         if not v:
             continue
         if f is None:
+            # Pas de `cryptography` : on ne persiste JAMAIS en clair. Les
+            # identifiants restent utilisables en mémoire pour la session.
+            if not _FERNET_WARNED:
+                _FERNET_WARNED = True
+                logger.warning(
+                    "`cryptography` est absent : les identifiants FTP et les "
+                    "en-têtes d'authentification ne seront PAS mémorisés entre "
+                    "deux lancements (pip install cryptography).")
             d[k] = "" if k == "ftp_password" else {}
         else:
-            d[k] = "enc:" + f.encrypt(json.dumps(v).encode()).decode()
+            d[k] = _encrypt_cached(f, k, v)
     return d
 
 
@@ -213,33 +251,61 @@ class DownloadDatabase:
                     self._conn.execute(
                         f"CREATE INDEX IF NOT EXISTS idx_h_{col} "
                         f"ON history({col})")
+            # Filtres insensibles à la casse (les anciennes lignes ne sont pas
+            # normalisées) : index dédiés pour que la recherche SQL reste rapide.
+            for col in ("type", "status", "category"):
+                self._conn.execute(
+                    f"CREATE INDEX IF NOT EXISTS idx_h_{col}_nocase "
+                    f"ON history({col} COLLATE NOCASE)")
 
             self._conn.commit()
 
     # ── Migration JSON → SQLite ───────────────────────────────
 
     def _migrate_from_json(self):
-        """Import history.json au premier lancement uniquement."""
+        """Import history.json au premier lancement, puis ARCHIVE le fichier.
+
+        L'archivage est indispensable : sans lui, vider l'historique puis
+        redémarrer ré-importait les anciennes entrées (la table étant vide).
+        """
         try:
             if not HISTORY_FILE.exists():
                 return
             with self._lock:
                 cur = self._conn.execute("SELECT COUNT(*) FROM history")
-                if cur.fetchone()[0] > 0:
-                    return  # DB déjà peuplée → pas de ré-import
-            with open(HISTORY_FILE, encoding="utf-8") as f:
-                data = json.load(f)
+                already = cur.fetchone()[0] > 0
+            if already:
+                self._archive_legacy_json("base déjà peuplée")
+                return
+            try:
+                with open(HISTORY_FILE, encoding="utf-8") as f:
+                    data = json.load(f)
+            except (OSError, ValueError) as e:
+                logger.error(f"history.json illisible, archivé tel quel: {e}")
+                self._archive_legacy_json("fichier illisible")
+                return
             if not isinstance(data, list) or not data:
+                self._archive_legacy_json("fichier vide")
                 return
             with self._lock:
                 for entry in data:
                     self._insert_entry_nolock(entry)
                 self._conn.commit()
-            logger.info(
-                f"Migration: {len(data)} entrées d'historique importées "
-                f"de JSON vers SQLite")
+            logger.info("Migration: %d entrées d'historique importées de JSON "
+                        "vers SQLite", len(data))
+            self._archive_legacy_json("migration terminée")
         except Exception as e:
             logger.error(f"Migration history échouée: {e}")
+
+    @staticmethod
+    def _archive_legacy_json(reason: str):
+        """Renomme history.json en history.json.migrated (jamais ré-importé)."""
+        target = HISTORY_FILE.with_name(HISTORY_FILE.name + ".migrated")
+        try:
+            os.replace(HISTORY_FILE, target)
+            logger.info("history.json archivé (%s) → %s", reason, target.name)
+        except OSError as e:
+            logger.warning(f"Archivage de history.json impossible: {e}")
 
     def _insert_entry_nolock(self, e: dict):
         """INSERT sans acquisition de lock (le caller doit le tenir)."""
@@ -319,46 +385,86 @@ class DownloadDatabase:
     def load_history(self, limit: int = 1000) -> List[dict]:
         with self._lock:
             cur = self._conn.execute(
-                f"SELECT {','.join(self.HISTORY_COLS)} FROM history "
+                f"SELECT id,{','.join(self.HISTORY_COLS)} FROM history "
                 f"ORDER BY id DESC LIMIT ?",
-                (limit,),
+                (int(limit),),
             )
             rows = cur.fetchall()
         return [self._row(r) for r in rows]
 
+    def iter_history(self, batch: int = 500):
+        """Itère TOUTES les lignes (curseur par clé : stable même si des
+        téléchargements se terminent pendant l'export)."""
+        last = 0
+        sql = (f"SELECT id,{','.join(self.HISTORY_COLS)} FROM history "
+               f"WHERE id > ? ORDER BY id ASC LIMIT ?")
+        while True:
+            with self._lock:
+                rows = self._conn.execute(sql, (last, int(batch))).fetchall()
+            if not rows:
+                return
+            for r in rows:
+                yield self._row(r)
+            last = rows[-1][0]
+
     def _row(self, r) -> dict:
-        d = dict(zip(self.HISTORY_COLS, r))
+        d = dict(zip(("id",) + self.HISTORY_COLS, r))
         try:
             d["size"] = int(d.get("size") or 0)
         except (TypeError, ValueError):
             d["size"] = 0
         return d
 
+    # ── Filtres SQL (source unique pour l'UI et l'export) ──────
+
+    _ALL_WORDS = ("", "all", "all types", "all status", "all categories",
+                  "tous les types", "tous les statuts", "toutes catégories",
+                  "toutes les catégories")
+
+    def _where(self, query: str = "", type_filter: str = "",
+               status_filter: str = "", category: str = "") -> tuple:
+        clauses: List[str] = []
+        params: List[Any] = []
+        if query:
+            clauses.append("(filename LIKE ? OR url LIKE ?)")
+            like = f"%{query}%"
+            params += [like, like]
+        for column, value in (("type", type_filter), ("status", status_filter),
+                              ("category", category)):
+            if value and str(value).strip().lower() not in self._ALL_WORDS:
+                clauses.append(f"{column} = ? COLLATE NOCASE")
+                params.append(str(value).strip())
+        return ((" WHERE " + " AND ".join(clauses)) if clauses else ""), params
+
     def search_history(
         self,
         query: str = "",
         type_filter: str = "",
         status_filter: str = "",
-        limit: int = 300,
+        category: str = "",
+        limit: int = 500,
+        offset: int = 0,
     ) -> List[dict]:
-        sql = f"SELECT {','.join(self.HISTORY_COLS)} FROM history WHERE 1=1"
-        params: List[Any] = []
-        if query:
-            sql += " AND (filename LIKE ? OR url LIKE ?)"
-            like = f"%{query}%"
-            params += [like, like]
-        if type_filter and type_filter.lower() not in ("all", "all types"):
-            sql += " AND UPPER(type) = ?"
-            params.append(type_filter.upper())
-        if status_filter and status_filter.lower() not in ("all", "all status"):
-            sql += " AND status = ?"
-            params.append(status_filter.lower())
-        sql += " ORDER BY id DESC LIMIT ?"
-        params.append(limit)
+        """Recherche indexée + pagination (remplace le scan Python de l'UI)."""
+        where, params = self._where(query, type_filter, status_filter, category)
+        sql = (f"SELECT id,{','.join(self.HISTORY_COLS)} FROM history{where} "
+               f"ORDER BY id DESC LIMIT ? OFFSET ?")
         with self._lock:
-            cur = self._conn.execute(sql, params)
-            rows = cur.fetchall()
+            rows = self._conn.execute(
+                sql, params + [int(limit), int(offset)]).fetchall()
         return [self._row(r) for r in rows]
+
+    def count_history(
+        self,
+        query: str = "",
+        type_filter: str = "",
+        status_filter: str = "",
+        category: str = "",
+    ) -> int:
+        where, params = self._where(query, type_filter, status_filter, category)
+        with self._lock:
+            cur = self._conn.execute(f"SELECT COUNT(*) FROM history{where}", params)
+            return int(cur.fetchone()[0] or 0)
 
     def history_stats(self) -> dict:
         """Stats agrégées — utilisé par HistoryPage / StartPage."""
@@ -377,12 +483,17 @@ class DownloadDatabase:
             "bytes": int(total_bytes or 0),
         }
 
-    def delete_history(self, url: str, timestamp: str):
-        """Supprime une entrée identifiée par (url, timestamp)."""
+    def delete_history(self, url: str = "", timestamp: str = "",
+                       entry_id: int = None):
+        """Supprime une entrée : par `id` si connu, sinon (url, timestamp)."""
         with self._lock:
-            self._conn.execute(
-                "DELETE FROM history WHERE url = ? AND timestamp = ?",
-                (url, timestamp))
+            if entry_id is not None:
+                self._conn.execute("DELETE FROM history WHERE id = ?",
+                                   (int(entry_id),))
+            else:
+                self._conn.execute(
+                    "DELETE FROM history WHERE url = ? AND timestamp = ?",
+                    (url, timestamp))
             self._conn.commit()
 
     def clear_history(self):

@@ -67,6 +67,10 @@ class WebDashboard:
             resp = await call_next(request)
             resp.headers["Cache-Control"] = "no-store"
             resp.headers["X-Content-Type-Options"] = "nosniff"
+            # Le jeton peut transiter dans l'URL (contrainte de l'API) : on
+            # empêche qu'il fuie via l'en-tête Referer vers un lien externe.
+            resp.headers["Referrer-Policy"] = "no-referrer"
+            resp.headers["X-Frame-Options"] = "DENY"
             resp.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
             return resp
 

@@ -1,0 +1,9 @@
+# Dépendances de développement / de test.
+#   python -m pip install -r requirements-dev.txt
+# FFmpeg reste à installer via le système (apt/brew/winget) : les suites
+# vidéo, liens et GUI en ont besoin.
+-r requirements.txt
+
+pyftpdlib>=1.5        # serveur FTP local utilisé par tests/test_ftp_engine.py
+asyncssh>=2.14        # serveur SFTP local utilisé par tests/test_ftp_engine.py
+pytest>=8             # recommandé pour les futurs tests (non requis aujourd'hui)

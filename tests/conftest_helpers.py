@@ -18,7 +18,7 @@ def run_tests(tests, setup=None):
                 t()
             RESULTS.append((name, True, "", time.time()-t0))
             print(f"  PASS  {name}  ({time.time()-t0:.1f}s)")
-        except Exception as e:
+        except Exception:
             tb = '\n'.join(l for l in traceback.format_exc().splitlines() if 'tests/' in l or l.startswith(('Assertion','  assert','    assert')) or 'Error' in l)
             RESULTS.append((name, False, tb, time.time()-t0))
             print(f"  FAIL  {name}\n{tb}")

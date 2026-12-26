@@ -1,7 +1,8 @@
-"""
-PyDM Ultimate v4.2 — Fenêtre principale
-Thème appliqué en direct, services redémarrés à chaud, notifications, bandeau presse-papiers
-non bloquant, raccourcis fonctionnels, glisser-déposer multi-URLs.
+"""Fenêtre principale (shell) — barre latérale, pages, notifications, services.
+
+La logique métier reste dans `DownloadManager` et les services ; ce module ne
+fait que composer l'interface : navigation, bandeau presse-papiers, toasts,
+barre d'état, glisser-déposer, raccourcis et application à chaud des réglages.
 """
 
 import base64
@@ -10,14 +11,14 @@ import webbrowser
 from functools import partial
 from typing import Optional
 
-from PySide6.QtCore import QByteArray, QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QBrush, QColor, QDragEnterEvent, QDropEvent, QGuiApplication, QIcon, QKeySequence,
-    QPainter, QPen, QPixmap, QShortcut,
+    QDragEnterEvent, QDropEvent, QGuiApplication, QIcon, QKeySequence, QShortcut,
 )
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox,
-    QProgressBar, QStackedWidget, QSystemTrayIcon, QVBoxLayout, QWidget,
+    QApplication, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
+    QMenu, QMessageBox, QProgressBar, QStackedWidget, QSystemTrayIcon, QVBoxLayout,
+    QWidget,
 )
 
 import themes as themes_mod
@@ -27,29 +28,44 @@ from managers.download_manager import DownloadManager
 from models import DownloadStatus
 from services.browser_intercept import BrowserInterceptServer
 from services.web_dashboard import WebDashboard
-from themes import T, build_stylesheet
-from ui.float_window import FloatWindow
-from ui.pages.downloads_page import DownloadsPage
-from ui.pages.extension_page import ExtensionPage
-from ui.pages.history_page import HistoryPage
-from ui.pages.settings_page import SettingsPage
-from ui.pages.social_page import SocialMediaPage
-from ui.pages.youtube_page import YouTubePage
-from ui.widgets import make_btn, urls_from_mime
+from themes import T, app_icon, build_stylesheet, clear_icon_cache, icon
+from ui.components import (ToastCenter, button, icon_button, nav_item,
+                           section_label, service_row)
+from ui.views.downloads import DownloadsPage
+from ui.views.extension import ExtensionPage
+from ui.views.float_window import FloatWindow
+from ui.views.history import HistoryPage
+from ui.views.settings import SettingsPage
+from ui.views.social import SocialMediaPage
+from ui.components.dropzone import urls_from_mime
+from ui.views.youtube import YouTubePage
 from utils import extract_urls, format_speed, is_valid_url
 
 logger = logging.getLogger("PyDM_Ultimate")
 
 _NAV = [
-    ("downloads", "📥  Téléchargements", "Ctrl+1"),
-    ("youtube",   "▶  YouTube Pro",      "Ctrl+2"),
-    ("social",    "📲  Réseaux sociaux",  "Ctrl+3"),
-    ("extension", "🧩  Extension",        "Ctrl+4"),
-    ("history",   "📋  Historique",       "Ctrl+5"),
-    ("settings",  "⚙  Paramètres",       "Ctrl+6"),
+    ("downloads", "Téléchargements", "download", "Ctrl+1"),
+    ("youtube",   "YouTube",         "play",     "Ctrl+2"),
+    ("social",    "Réseaux sociaux", "globe",    "Ctrl+3"),
+    ("extension", "Extension",       "puzzle",   "Ctrl+4"),
+    ("history",   "Historique",      "clock",    "Ctrl+5"),
+    ("settings",  "Paramètres",      "gear",     "Ctrl+6"),
 ]
+_SHORTCUTS = [
+    ("Ctrl+1 … Ctrl+6", "Changer de page"),
+    ("Ctrl+N", "Coller et ajouter une URL (page Téléchargements)"),
+    ("Entrée", "Ajouter l'URL saisie"),
+    ("F5", "Rafraîchir la page courante"),
+    ("F1", "Afficher cette aide"),
+    ("Ctrl+Q", "Quitter"),
+]
+SIDEBAR_WIDE = 240
+SIDEBAR_NARROW = 76
 _INTERCEPT_KEYS = {"browser_intercept_enabled", "browser_intercept_port", "api_token"}
 _DASH_KEYS = {"web_dashboard_enabled", "web_dashboard_port", "web_dashboard_lan", "api_token"}
+_YT_KEYS = {"yt_video_quality", "yt_audio_quality", "yt_video_format", "yt_audio_format",
+            "yt_sponsorblock", "yt_embed_thumbnail", "yt_write_subs", "yt_sub_lang",
+            "yt_prefer_playlist_folder", "video_default_quality", "video_extract_audio"}
 
 
 class MainWindow(QMainWindow):
@@ -69,6 +85,9 @@ class MainWindow(QMainWindow):
         self._clip_url = ""
         self._notified_fail = set()
         self._down = False
+        self._sidebar_width = (SIDEBAR_NARROW if self.config.get("sidebar_narrow", False)
+                               else SIDEBAR_WIDE)
+        self._toasts = None
 
         self.setWindowTitle(f"{APP_NAME} v{APP_VERSION}")
         self.setMinimumSize(1100, 700)
@@ -82,6 +101,12 @@ class MainWindow(QMainWindow):
                 pass
 
         self._intercepted.connect(self._on_url_intercepted)
+        # Comme dans l'application réelle (main.py), la feuille de style est
+        # posée avant la construction : instancier MainWindow seul (tests,
+        # aperçus) suffit à obtenir l'interface complète.
+        app = QApplication.instance()
+        if app is not None and not app.styleSheet():
+            app.setStyleSheet(build_stylesheet(themes_mod.CURRENT_THEME))
         self._build_ui()
         self._setup_tray()
         self._setup_shortcuts()
@@ -117,7 +142,9 @@ class MainWindow(QMainWindow):
         outer = QVBoxLayout(central)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
+
         self._build_clip_banner(outer)
+
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
@@ -135,87 +162,207 @@ class MainWindow(QMainWindow):
             self._stack.addWidget(page)
         self._pages["settings"].settings_changed.connect(self._on_settings_changed)
         self._pages["extension"].open_dashboard_requested.connect(self._open_dashboard)
+        if hasattr(self._pages["downloads"], "notify"):
+            self._pages["downloads"].notify.connect(self._toast)
         row.addWidget(self._stack, 1)
         outer.addLayout(row, 1)
         self.setCentralWidget(central)
-        self.statusBar().showMessage(f"PyDM Ultimate v{APP_VERSION} prêt")
+
+        self._toasts = ToastCenter(self)
+        self._toasts.hide()
+        self.statusBar().showMessage(f"Prêt · {APP_NAME} v{APP_VERSION}")
         self._navigate(self._current_page)
+
+    # ── Bandeau presse-papiers ───────────────────────────────────
 
     def _build_clip_banner(self, outer):
         self._clip_banner = QFrame()
         self._clip_banner.setObjectName("card")
         bl = QHBoxLayout(self._clip_banner)
-        bl.setContentsMargins(14, 8, 14, 8)
+        bl.setContentsMargins(16, 10, 16, 10)
+        bl.setSpacing(10)
+        glyph = QLabel()
+        glyph.setPixmap(icon("link", T("info"), 18).pixmap(18, 18))
+        bl.addWidget(glyph)
         self._clip_lbl = QLabel()
+        self._clip_lbl.setObjectName("label_body")
         bl.addWidget(self._clip_lbl, 1)
-        bl.addWidget(make_btn("⬇ Télécharger", "btn_primary", self._clip_accept))
-        bl.addWidget(make_btn("Ignorer", "btn_secondary", self._clip_dismiss))
-        self._clip_banner.hide()
-        outer.addWidget(self._clip_banner)
+        # Texte conservé tel quel : l'API de test s'appuie dessus.
+        bl.addWidget(button("⬇ Télécharger", "primary", self._clip_accept))
+        bl.addWidget(button("Ignorer", "secondary", self._clip_dismiss))
+        self._clip_banner.setVisible(False)
+        wrap = QWidget()
+        wl = QHBoxLayout(wrap)
+        wl.setContentsMargins(16, 8, 16, 0)
+        wl.addWidget(self._clip_banner)
+        self._clip_wrap = wrap
+        wrap.setVisible(False)
+        outer.addWidget(wrap)
+
+    # ── Barre latérale ───────────────────────────────────────────
 
     def _build_sidebar(self) -> QFrame:
         sb = QFrame()
         sb.setObjectName("sidebar")
-        sb.setFixedWidth(220)
+        sb.setFixedWidth(self._sidebar_width)
         lay = QVBoxLayout(sb)
-        lay.setContentsMargins(12, 16, 12, 12)
-        lay.setSpacing(2)
+        lay.setContentsMargins(12, 14, 12, 12)
+        lay.setSpacing(4)
 
-        logo = QWidget()
-        ll = QVBoxLayout(logo)
-        ll.setContentsMargins(8, 4, 8, 12)
-        t = QLabel("⬇ PyDM Ultimate"); t.setObjectName("logo_title")
-        s = QLabel(f"v{APP_VERSION} · MANAGER"); s.setObjectName("logo_sub")
-        ll.addWidget(t); ll.addWidget(s)
-        lay.addWidget(logo)
-        sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine); sep.setStyleSheet(f"color:{T('border')};")
-        lay.addWidget(sep)
-        lay.addSpacing(8)
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        logo = QLabel()
+        logo.setPixmap(icon("download", T("accent_text"), 18).pixmap(18, 18))
+        logo.setFixedSize(30, 30)
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        logo.setObjectName("logo_badge")
+        self._logo_badge = logo
+        head.addWidget(logo)
+        brand = QVBoxLayout()
+        brand.setContentsMargins(0, 0, 0, 0)
+        brand.setSpacing(0)
+        self._logo_title = QLabel("PyDM Ultimate")
+        self._logo_title.setObjectName("logo_title")
+        self._logo_sub = QLabel(f"v{APP_VERSION} · DOWNLOADER")
+        self._logo_sub.setObjectName("logo_sub")
+        brand.addWidget(self._logo_title)
+        brand.addWidget(self._logo_sub)
+        head.addLayout(brand, 1)
+        lay.addLayout(head)
+        lay.addSpacing(10)
 
         self._nav_btns = {}
-        for pid, label, key in _NAV:
-            b = make_btn(f"  {label}", "nav_btn", partial(self._navigate, pid), tip=f"{label.strip()} ({key})")
-            b.setMinimumHeight(40)
-            lay.addWidget(b)
-            self._nav_btns[pid] = b
-
+        self._nav_labels = {}
+        for pid, label, glyph, key in _NAV:
+            btn = nav_item(glyph, label, partial(self._navigate, pid),
+                           tip=f"{label} ({key})")
+            lay.addWidget(btn)
+            self._nav_btns[pid] = btn
+            self._nav_labels[pid] = (glyph, label)
         lay.addSpacing(12)
-        sep2 = QFrame(); sep2.setFrameShape(QFrame.Shape.HLine); sep2.setStyleSheet(f"color:{T('border')};")
-        lay.addWidget(sep2)
-        lay.addSpacing(8)
-        lbl = QLabel("ÉTAT DES SERVICES"); lbl.setObjectName("section_label")
-        lay.addWidget(lbl)
-        self.service_status_lbl = QLabel()
-        self.service_status_lbl.setWordWrap(True)
-        self.service_status_lbl.setStyleSheet(f"color:{T('text2')}; font-size:11px; padding:0 8px;")
-        lay.addWidget(self.service_status_lbl)
 
-        lay.addSpacing(8)
-        lbl = QLabel("PROGRESSION GLOBALE"); lbl.setObjectName("section_label")
-        lay.addWidget(lbl)
+        self._service_section = section_label("État des services")
+        lay.addWidget(self._service_section)
+        self._service_rows = {}
+        for key, label in (("intercept", "Interception"), ("dashboard", "Dashboard"),
+                           ("tray", "Icône système"), ("retry", "Auto-retry"),
+                           ("limit", "Limite de vitesse")):
+            row = service_row(label, "off")
+            lay.addWidget(row)
+            self._service_rows[key] = row
+
+        self._progress_section = section_label("Progression")
+        lay.addWidget(self._progress_section)
         self._global_progress = QProgressBar()
         self._global_progress.setRange(0, 100)
         self._global_progress.setFixedHeight(6)
         self._global_progress.setTextVisible(False)
+        self._global_progress.setObjectName("progress_thin")
         lay.addWidget(self._global_progress)
         self._global_prog_lbl = QLabel("Aucun téléchargement actif")
-        self._global_prog_lbl.setStyleSheet(f"color:{T('text2')}; font-size:10px; padding:0 2px;")
+        self._global_prog_lbl.setObjectName("label_meta")
         lay.addWidget(self._global_prog_lbl)
-        lay.addSpacing(4)
         self.sidebar_stats_lbl = QLabel()
+        self.sidebar_stats_lbl.setObjectName("label_meta")
         self.sidebar_stats_lbl.setWordWrap(True)
-        self.sidebar_stats_lbl.setStyleSheet(f"color:{T('text2')}; font-size:11px; padding:0 8px;")
         lay.addWidget(self.sidebar_stats_lbl)
 
-        lay.addStretch()
-        self._float_btn = make_btn("⊞  Fenêtre flottante", "btn_secondary", self._toggle_float,
-                                   tip="Afficher / masquer la mini-fenêtre")
+        lay.addStretch(1)
+        self._float_btn = button("Fenêtre flottante", "ghost", self._toggle_float,
+                                 icon_name="window",
+                                 tip="Afficher / masquer la mini-fenêtre")
         lay.addWidget(self._float_btn)
-        lay.addSpacing(4)
-        lay.addWidget(make_btn("🌐 Dashboard web", "btn_secondary", self._open_dashboard))
-        lay.addSpacing(4)
-        lay.addWidget(make_btn("Quitter", "btn_danger", self._on_exit, tip="Ctrl+Q"))
+        self._dash_btn = button("Tableau de bord", "ghost", self._open_dashboard,
+                                icon_name="globe", tip="Ouvrir le tableau de bord web")
+        lay.addWidget(self._dash_btn)
+        bottom = QHBoxLayout()
+        bottom.setSpacing(6)
+        self._collapse_btn = icon_button("chevron-left", self._toggle_sidebar,
+                                         tip="Réduire la barre latérale")
+        bottom.addWidget(self._collapse_btn)
+        self._help_btn = icon_button("inbox", self._show_shortcuts,
+                                     tip="Aide et raccourcis clavier (F1)")
+        self._help_btn.setIcon(icon("list", T("text2"), 18))
+        bottom.addWidget(self._help_btn)
+        bottom.addStretch(1)
+        bottom.addWidget(icon_button("power", self._on_exit, tip="Quitter (Ctrl+Q)",
+                                     color=T("error")))
+        lay.addLayout(bottom)
+        self._sidebar = sb
+        self._apply_sidebar_state()
         return sb
+
+    def _apply_sidebar_state(self):
+        """Replie/déplie la barre : libellés masqués, icônes conservées.
+
+        En mode replié, tout ce qui n'a pas de sens sans texte (pastilles de
+        service, compteurs, progression) disparaît : la colonne reste une
+        simple barre d'icônes de 76 px, sans résidu visuel.
+        """
+        narrow = self._sidebar_width == SIDEBAR_NARROW
+        shortcuts = {pid: key for pid, _, _, key in _NAV}
+        for pid, btn in self._nav_btns.items():
+            _, label = self._nav_labels[pid]
+            btn.setText("" if narrow else label)
+            btn.setToolTip(f"{label} ({shortcuts[pid]})")
+        for w in (self._logo_title, self._logo_sub, self._service_section,
+                  self._progress_section, self.sidebar_stats_lbl,
+                  self._global_prog_lbl, self._global_progress,
+                  self._float_btn, self._dash_btn):
+            w.setVisible(not narrow)
+        for row in self._service_rows.values():
+            row.setVisible(not narrow)
+        self._sidebar.setFixedWidth(self._sidebar_width)
+        self._collapse_btn.setToolTip("Déplier la barre latérale" if narrow
+                                      else "Réduire la barre latérale")
+        self._collapse_btn.setIcon(
+            icon("chevron-right" if narrow else "chevron-left", T("text2"), 16))
+        self._help_btn.setToolTip("Aide et raccourcis clavier (F1)")
+
+    def _toggle_sidebar(self):
+        self._sidebar_width = SIDEBAR_NARROW if self._sidebar_width == SIDEBAR_WIDE \
+            else SIDEBAR_WIDE
+        self.config.set("sidebar_narrow", self._sidebar_width == SIDEBAR_NARROW)
+        self._apply_sidebar_state()
+
+    # ── Notifications (toasts) ──────────────────────────────────
+
+    def _toast(self, kind: str, message: str, title: str = "") -> None:
+        titles = {"success": "Terminé", "error": "Échec", "warning": "Attention",
+                  "info": "Information"}
+        center = getattr(self, "_toasts", None)
+        if center is None:
+            return
+        center.notify(title or titles.get(kind, "Information"), message, kind)
+
+    def _show_shortcuts(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Aide et raccourcis")
+        dlg.setObjectName("shortcut_overlay")
+        dlg.setMinimumWidth(420)
+        lay = QVBoxLayout(dlg)
+        lay.setContentsMargins(20, 18, 20, 18)
+        lay.setSpacing(10)
+        title = QLabel("Raccourcis clavier")
+        title.setObjectName("page_title")
+        lay.addWidget(title)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(16)
+        grid.setVerticalSpacing(8)
+        for row, (keys, desc) in enumerate(_SHORTCUTS):
+            key_lbl = QLabel(keys)
+            key_lbl.setObjectName("shortcut_key")
+            key_lbl.setSizePolicy(key_lbl.sizePolicy().horizontalPolicy().Maximum,
+                                  key_lbl.sizePolicy().verticalPolicy())
+            desc_lbl = QLabel(desc)
+            desc_lbl.setObjectName("label_body")
+            grid.addWidget(key_lbl, row, 0)
+            grid.addWidget(desc_lbl, row, 1)
+        lay.addLayout(grid)
+        lay.addSpacing(6)
+        close = button("Fermer", "primary", dlg.accept)
+        lay.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
+        dlg.exec()
 
     def _navigate(self, page_id: str):
         if page_id not in self._pages:
@@ -228,7 +375,10 @@ class MainWindow(QMainWindow):
         elif page_id == "extension":
             page.refresh()
         for pid, btn in self._nav_btns.items():
-            btn.setObjectName("nav_btn_active" if pid == page_id else "nav_btn")
+            active = pid == page_id
+            btn.setObjectName("nav_item_active" if active else "nav_item")
+            glyph = self._nav_labels[pid][0]
+            btn.setIcon(icon(glyph, T("text0") if active else T("text2"), 18))
             btn.style().unpolish(btn)
             btn.style().polish(btn)
 
@@ -237,6 +387,7 @@ class MainWindow(QMainWindow):
         (évite de re-polir des centaines de widgets condamnés), puis reconstruit."""
         import shiboken6
         themes_mod.CURRENT_THEME = self.config.get("theme", "midnight")
+        clear_icon_cache()               # les glyphes sont teintés par le thème
         self.setUpdatesEnabled(False)
         try:
             old = self.centralWidget()
@@ -264,12 +415,18 @@ class MainWindow(QMainWindow):
         if self._tray:
             self._tray.setIcon(self._tray_icon())
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._toasts is not None:
+            self._toasts.relayout()
+
     # ── Raccourcis ───────────────────────────────────────────────
 
     def _setup_shortcuts(self):
-        for i, (pid, _, _) in enumerate(_NAV, 1):
+        for i, (pid, _, _, _) in enumerate(_NAV, 1):
             QShortcut(QKeySequence(f"Ctrl+{i}"), self, activated=partial(self._navigate, pid))
         QShortcut(QKeySequence("F5"), self, activated=self._refresh_current)
+        QShortcut(QKeySequence("F1"), self, activated=self._show_shortcuts)
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self._on_exit)
 
     def _refresh_current(self):
@@ -280,17 +437,7 @@ class MainWindow(QMainWindow):
     # ── Barre des tâches ─────────────────────────────────────────
 
     def _tray_icon(self) -> QIcon:
-        pix = QPixmap(32, 32)
-        pix.fill(Qt.GlobalColor.transparent)
-        p = QPainter(pix)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setBrush(QBrush(QColor(T("accent"))))
-        p.setPen(Qt.PenStyle.NoPen)
-        p.drawEllipse(2, 2, 28, 28)
-        p.setPen(QPen(QColor("white"), 2))
-        p.drawText(QRect(0, 0, 32, 32), Qt.AlignmentFlag.AlignCenter, "⬇")
-        p.end()
-        return QIcon(pix)
+        return app_icon(64)
 
     def _setup_tray(self):
         want = self.config.get("system_tray_enabled", True) and QSystemTrayIcon.isSystemTrayAvailable()
@@ -328,6 +475,10 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def _notify(self, title: str, msg: str):
+        """Notification : toast interne + (si activé) notification système."""
+        kind = "error" if "échec" in title.lower() or "erreur" in title.lower() else \
+            "success" if "terminé" in title.lower() else "info"
+        self._toast(kind, msg, title)
         if self._tray and self.config.get("desktop_notifications", True):
             self._tray.showMessage(title, msg, QSystemTrayIcon.MessageIcon.Information, 4000)
 
@@ -386,7 +537,7 @@ class MainWindow(QMainWindow):
         except ValueError:
             return
         self._notify("PyDM Ultimate", ("Ajouté : " if created else "Déjà présent : ") + url[:70])
-        self.statusBar().showMessage(f"🔗 Reçu du navigateur : {url[:70]}", 4000)
+        self.statusBar().showMessage(f"Reçu du navigateur : {url[:70]}", 4000)
 
     # ── Application des paramètres ───────────────────────────────
 
@@ -401,12 +552,15 @@ class MainWindow(QMainWindow):
             self._setup_tray()
         if "float_window_visible" in changed:
             self._float_win.setVisible(bool(self.config.get("float_window_visible", True)))
+        if changed & _YT_KEYS and "youtube" in self._pages:
+            self._pages["youtube"].reload_options()
         if changed & {"max_concurrent_downloads"}:
             self.manager._wake.set()
         if "extension" in self._pages:
             self._pages["extension"].refresh()
         self._update_service_status()
-        self.statusBar().showMessage("✅ Paramètres appliqués", 4000)
+        self._toast("success", "Les réglages ont été enregistrés et appliqués.")
+        self.statusBar().showMessage("Paramètres appliqués", 4000)
 
     # ── Événements du manager ────────────────────────────────────
 
@@ -415,6 +569,8 @@ class MainWindow(QMainWindow):
             it = self.manager.get_download(did)
             if it:
                 self._notify("✅ Téléchargement terminé", it.filename)
+        elif event in ("removed", "deleted"):
+            self._notified_fail.discard(did)
         elif event == "status":
             it = self.manager.get_download(did)
             if not it:
@@ -442,8 +598,10 @@ class MainWindow(QMainWindow):
             return
         self._clip_seen.add(url)
         self._clip_url = url
-        self._clip_lbl.setText(f"🔗 URL détectée dans le presse-papiers : {url[:90]}{'…' if len(url) > 90 else ''}")
-        self._clip_banner.show()
+        self._clip_lbl.setText(f"URL détectée dans le presse-papiers : "
+                               f"{url[:90]}{'…' if len(url) > 90 else ''}")
+        self._clip_banner.setVisible(True)
+        self._clip_wrap.setVisible(True)
 
     def _clip_accept(self):
         if self._clip_url:
@@ -451,7 +609,9 @@ class MainWindow(QMainWindow):
         self._clip_dismiss()
 
     def _clip_dismiss(self):
-        self._clip_banner.hide()
+        self._clip_banner.setVisible(False)
+        if hasattr(self, "_clip_wrap"):
+            self._clip_wrap.setVisible(False)
         self._clip_url = ""
 
     # ── Périodique ───────────────────────────────────────────────
@@ -461,31 +621,45 @@ class MainWindow(QMainWindow):
         pct = int(s.get("active_progress", 0))
         self._global_progress.setValue(pct)
         active, speed = s["active"], s["total_speed"]
-        self._global_prog_lbl.setText(f"{pct}% — ⚡ {format_speed(speed)}" if active else "Aucun téléchargement actif")
+        self._global_prog_lbl.setText(
+            f"{pct}% · {format_speed(speed)}" if active else "Aucun téléchargement actif")
         self.sidebar_stats_lbl.setText(
-            f"📊 Total : {s['total']}\n⬇ Actifs : {s['active']}   ⏳ File : {s['queued']}\n"
-            f"✅ Terminés : {s['completed']}\n❌ Échoués : {s['failed']}")
+            f"{s['total']} au total · {s['active']} actif(s)\n"
+            f"{s['queued']} en file · {s['completed']} terminé(s) · "
+            f"{s['failed']} échec(s)")
         self._update_service_status()
         if self._tray:
             self._tray.setToolTip(f"PyDM Ultimate v{APP_VERSION} — {active} actif(s) | {format_speed(speed)}")
 
     def _update_service_status(self):
-        lines = []
-        for srv, label, key, en in ((self.intercept_server, "🔗 Interception", "browser_intercept_port", "browser_intercept_enabled"),
-                                    (self.web_dashboard, "🌐 Dashboard", "web_dashboard_port", "web_dashboard_enabled")):
-            if not self.config.get(en, True):
-                continue
-            if srv and srv.running:
-                lines.append(f"{label} :{self.config.get(key)}")
+        """Pastilles d'état : vert = actif, jaune = dégradé, gris = arrêté."""
+        rows = getattr(self, "_service_rows", None)
+        if not rows:
+            return
+        for key, srv, enabled_key, port_key, label in (
+                ("intercept", self.intercept_server, "browser_intercept_enabled",
+                 "browser_intercept_port", "Interception"),
+                ("dashboard", self.web_dashboard, "web_dashboard_enabled",
+                 "web_dashboard_port", "Dashboard")):
+            enabled = self.config.get(enabled_key, True)
+            running = bool(srv and srv.running)
+            if not enabled:
+                rows[key].set_state("off", f"{label} — désactivé")
+            elif running:
+                rows[key].set_state("on", f"{label} :{self.config.get(port_key)}")
             else:
-                lines.append(f"⚠ {label} : {getattr(srv, 'last_error', '') or 'arrêté'}")
-        if self._tray:
-            lines.append("🔔 Icône système")
+                err = (getattr(srv, "last_error", "") or "arrêté") if srv else "arrêté"
+                rows[key].set_state("warn", f"{label} — {err[:28]}")
+        rows["tray"].set_state("on" if self._tray else "off",
+                               "Icône système" if self._tray else "Icône système — non disponible")
         if self.config.get("auto_retry_failed"):
-            lines.append(f"🔄 Auto-retry ×{self.config.get('auto_retry_max', 3)}")
+            rows["retry"].set_state("on", f"Auto-retry ×{self.config.get('auto_retry_max', 3)}")
+        else:
+            rows["retry"].set_state("off", "Auto-retry — désactivé")
         if self.config.get("speed_limit_enabled"):
-            lines.append(f"🐢 Limite {self.config.get('speed_limit_kbps')} Ko/s")
-        self.service_status_lbl.setText("\n".join(lines) if lines else "Aucun service")
+            rows["limit"].set_state("on", f"Limite {self.config.get('speed_limit_kbps')} Ko/s")
+        else:
+            rows["limit"].set_state("off", "Limite de vitesse — inactive")
 
     # ── Actions ──────────────────────────────────────────────────
 

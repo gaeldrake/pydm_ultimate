@@ -1,5 +1,5 @@
-import asyncio, hashlib, os, shutil, sys, tempfile, time
-from conftest_helpers import run_tests, ROOT
+import asyncio, hashlib, os, sys, tempfile, time
+from conftest_helpers import run_tests
 from aiohttp import web
 
 HOME = tempfile.mkdtemp(prefix="pydm_home_")

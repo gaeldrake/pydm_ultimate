@@ -70,12 +70,32 @@ def compress_indices_to_playlist_items(indices: List[int]) -> str:
     return ",".join(ranges)
 
 
+def normalize_playlist_items(spec: str) -> str:
+    """« 1-3, 5 , 9-11 » -> « 1-3,5,9-11 » (espaces tolérés, y compris autour
+    des virgules et des tirets). Retourne "" si la spécification est vide."""
+    spec = re.sub(r"\s+", "", spec or "")
+    spec = re.sub(r"(?<=\d)-(?=\d)", "-", spec)
+    return spec
+
+
 def validate_playlist_items(spec: str) -> bool:
-    """Valide une spécification du type "1-3,5,9-11" (vide = tout)."""
-    spec = (spec or "").strip()
+    """Valide une spécification du type "1-3,5,9-11" (vide = tout).
+
+    Les espaces sont tolérés ; un intervalle inversé ("9-3") est refusé.
+    """
+    spec = normalize_playlist_items(spec)
     if not spec:
         return True
-    return bool(re.fullmatch(r"\d+(-\d+)?(,\d+(-\d+)?)*", spec))
+    if not re.fullmatch(r"\d+(-\d+)?(,\d+(-\d+)?)*", spec):
+        return False
+    for part in spec.split(","):
+        if "-" in part:
+            a, b = part.split("-", 1)
+            if int(a) < 1 or int(b) < int(a):
+                return False
+        elif int(part) < 1:
+            return False
+    return True
 
 
 def flatten_entries(entries: list) -> list:
@@ -93,7 +113,7 @@ def flatten_entries(entries: list) -> list:
 # ── Timecode ────────────────────────────────────────────────────
 
 def parse_timecode(tc: str) -> Optional[int]:
-    tc = (tc or "").strip()
+    tc = re.sub(r"\s+", "", tc or "")
     if not tc:
         return None
     try:

@@ -1,4 +1,4 @@
-# PyDM Ultimate v4.3
+# PyDM Ultimate v4.4
 
 Gestionnaire de téléchargements Python/PySide6 : HTTP multi-segments, FTP, SFTP, YouTube et réseaux
 sociaux (yt-dlp), extension navigateur, tableau de bord web, thèmes, fenêtre flottante.
@@ -35,9 +35,23 @@ engines/ftp_engine.py      FTP (aioftp, REST) + SFTP (paramiko, clés d'hôte TO
 engines/video_engine.py    yt-dlp (qualité, formats, playlists, clips, sous-titres, SponsorBlock)
 services/                  serveur d'interception navigateur, dashboard web, utilitaires
 extension/generator.py     génère les extensions Chrome (MV3) et Firefox (MV2)
-ui/                        fenêtre, pages, widgets, liste de cartes, fenêtre flottante
+themes.py                  design system : palettes, tokens, QSS unique, icônes SVG
+ui/components/             briques d'interface réutilisables (9 modules)
+ui/views/                  les six écrans + liste de cartes + fenêtre flottante
+ui/pages/, ui/widgets.py   ré-exports de compatibilité (anciens imports)
 tests/                     101 tests automatisés (voir ci-dessous)
 ```
+
+## Interface
+
+Trois thèmes (Midnight, Ocean, Light), un seul accent, une seule feuille de
+style et un seul jeu d'icônes vectorielles : voir [`docs/UI.md`](docs/UI.md).
+
+* Barre latérale de navigation repliable (240 ↔ 76 px) avec état des services.
+* Raccourcis : `Ctrl+1…6` pages, `Ctrl+N` coller une URL, `F5` rafraîchir,
+  `F1` raccourcis, `Ctrl+Q` quitter.
+* Notifications non bloquantes, états vides actionnables, focus clavier visible
+  partout.
 
 ## Sécurité
 

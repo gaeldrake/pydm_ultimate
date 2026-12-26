@@ -8,6 +8,20 @@ Rien ici ne concerne la logique métier : `managers/`, `engines/`, `services/`,
 `config.py` et `constants.py` (hors `APP_VERSION`) ne sont jamais modifiés par
 un changement d'interface. Les vues appellent les mêmes API qu'avant.
 
+## Aperçu
+
+| Téléchargements (Midnight) | YouTube |
+|---|---|
+| ![Téléchargements](screenshots/01-downloads.png) | ![YouTube](screenshots/02-youtube.png) |
+
+| Paramètres | Historique |
+|---|---|
+| ![Paramètres](screenshots/03-settings.png) | ![Historique](screenshots/04-history.png) |
+
+Thème **Light** — même structure, mêmes tokens :
+
+![Thème Light](screenshots/05-light.png)
+
 ---
 
 ## 1. Principes

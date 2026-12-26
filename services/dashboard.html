@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PyDM Ultimate Dashboard</title>
+<style>
+:root{--bg:#0d1117;--bg2:#161b22;--bg3:#21262d;--accent:#ff4757;--success:#3fb950;--warn:#d29922;--err:#f85149;--text:#c9d1d9;--text2:#8b949e;--border:#30363d}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:var(--bg);color:var(--text);font-family:\'Segoe UI\',system-ui;font-size:13px;min-height:100vh}
+.header{background:var(--bg2);border-bottom:1px solid var(--border);padding:14px 24px;display:flex;align-items:center;justify-content:space-between}
+.header h1{font-size:20px;font-weight:800;color:var(--accent)}
+.stats{display:flex;gap:20px}.sv{font-weight:700;color:var(--accent)}
+.controls{padding:16px 24px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--border)}
+.controls input{flex:1;min-width:200px;padding:9px 14px;background:var(--bg3);border:1.5px solid var(--border);color:var(--text);border-radius:7px;font-size:13px}
+.controls input:focus{outline:none;border-color:var(--accent)}
+.controls select{padding:8px 12px;background:var(--bg3);border:1.5px solid var(--border);color:var(--text);border-radius:7px}
+.btn{padding:9px 18px;border:none;border-radius:7px;font-weight:700;cursor:pointer;font-size:12px;transition:all .2s}
+.bp{background:var(--accent);color:#fff}.bp:hover{opacity:.85}
+.bg{background:var(--bg3);color:var(--text);border:1px solid var(--border)}.bg:hover{border-color:var(--accent)}
+.bw{background:rgba(210,153,34,.15);color:var(--warn);border:1px solid rgba(210,153,34,.3)}
+.bs{background:rgba(63,185,80,.15);color:var(--success);border:1px solid rgba(63,185,80,.3)}
+.bd{background:rgba(248,81,73,.15);color:var(--err);border:1px solid rgba(248,81,73,.3)}
+.list{padding:16px 24px}
+.item{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:14px;margin-bottom:10px;transition:border-color .2s}
+.item:hover{border-color:var(--accent)}
+.ih{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.fn{font-weight:600;font-size:13px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-right:10px}
+.st{font-size:11px;padding:3px 10px;border-radius:12px;font-weight:700;white-space:nowrap}
+.st-d{background:rgba(0,180,216,.15);color:#00b4d8}.st-c{background:rgba(63,185,80,.15);color:var(--success)}
+.st-p{background:rgba(210,153,34,.15);color:var(--warn)}.st-f{background:rgba(248,81,73,.15);color:var(--err)}
+.st-q{background:rgba(160,160,184,.2);color:var(--text2)}.st-e{background:rgba(131,56,236,.2);color:#8338ec}
+.pb{width:100%;height:5px;background:var(--border);border-radius:3px;overflow:hidden;margin:8px 0}
+.pf{height:100%;border-radius:3px;transition:width .3s}
+.di{display:flex;justify-content:space-between;font-size:11px;color:var(--text2);flex-wrap:wrap;gap:4px}
+.da{display:flex;gap:6px;margin-top:10px}
+.da .btn{padding:5px 12px;font-size:11px}
+.empty{text-align:center;padding:60px;color:var(--text2)}
+.empty .ico{font-size:50px;margin-bottom:12px}
+.toast{position:fixed;bottom:16px;right:16px;padding:10px 18px;border-radius:7px;background:var(--success);color:#000;font-weight:700;z-index:1000;animation:si .3s}
+@keyframes si{from{transform:translateX(110%);opacity:0}to{transform:none;opacity:1}}
+
+.hint{font-size:11px;color:var(--text2);padding:0 24px 8px}
+.bar-lbl{color:var(--text2);font-size:11px}
+</style></head>
+<body>
+<div class="header">
+<h1>⬇️ PyDM Ultimate Dashboard</h1>
+<div class="stats">
+<div>Actifs: <span class="sv" id="ac">0</span></div>
+<div>Vitesse: <span class="sv" id="ts">0 B/s</span></div>
+<div>Total: <span class="sv" id="tc">0</span></div>
+</div></div>
+<div class="controls">
+<input type="text" id="ui" placeholder="Entrer une URL à télécharger..." autocomplete="off">
+<select id="qs"><option value="best">Meilleure qualité</option><option value="1080p">1080p</option>
+<option value="720p">720p</option><option value="480p">480p</option><option value="audio_only">Audio seulement</option></select>
+<button class="btn bp" id="b-add">➕ Ajouter</button>
+<button class="btn bg" id="b-ref">🔄 Actualiser</button>
+<button class="btn bw" id="b-pa">⏸ Tout mettre en pause</button>
+<button class="btn bs" id="b-ra">▶ Tout reprendre</button>
+<button class="btn bg" id="b-cc">🧹 Vider les terminés</button>
+</div>
+<div class="list" id="dl"></div>
+<script>
+"use strict";
+const qp = new URLSearchParams(location.search);
+let TOKEN = qp.get('token') || sessionStorage.getItem('pydm_t') || '';
+if (TOKEN) sessionStorage.setItem('pydm_t', TOKEN);
+if (qp.has('token')) history.replaceState(null, '', location.pathname);
+const API = location.origin + '/api';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $ = id => document.getElementById(id);
+async function api(path, method = 'GET', body = null) {
+  const o = {method, headers: {'Content-Type': 'application/json', 'X-PyDM-Token': TOKEN}};
+  if (body) o.body = JSON.stringify(body);
+  try {
+    const r = await fetch(API + path, o);
+    if (r.status === 401) { toast('Jeton invalide : rouvrez le tableau de bord depuis PyDM', 1); return null; }
+    return await r.json();
+  } catch (e) { return null; }
+}
+function fs(b){if(!b||b<=0)return'0 B';const u=['B','KB','MB','GB','TB'];let i=0,s=b;while(s>=1024&&i<4){s/=1024;i++}return (i?s.toFixed(1):Math.round(s))+' '+u[i]}
+function fe(s){if(!s||s<=0)return'—';if(s>3600)return Math.floor(s/3600)+'h '+Math.floor((s%3600)/60)+'m';if(s>60)return Math.floor(s/60)+'m '+(s%60)+'s';return s+'s'}
+function toast(m, e){const t=document.createElement('div');t.className='toast';if(e)t.style.background='#f85149';t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3000)}
+const CLS = {DOWNLOADING:'d',COMPLETED:'c',PAUSED:'p',FAILED:'f',QUEUED:'q',EXTRACTING:'e',MERGING:'e',CANCELLED:'f',WAITING:'q'};
+const COL = {DOWNLOADING:'#00b4d8',COMPLETED:'#3fb950',PAUSED:'#d29922',FAILED:'#f85149'};
+const ICO = {Video:'🎬',Music:'🎵',Documents:'📄',Programs:'⚙️',Compressed:'📦',Images:'🖼️'};
+function card(d){
+  const k = d.status_key, active = ['DOWNLOADING','EXTRACTING','MERGING'].includes(k);
+  const btns = [];
+  if (active || k === 'QUEUED') btns.push(`<button class="btn bw" data-a="pause" data-id="${esc(d.id)}">⏸ Pause</button>`);
+  if (k === 'PAUSED' || k === 'FAILED') btns.push(`<button class="btn bs" data-a="resume" data-id="${esc(d.id)}">▶ ${k==='FAILED'?'Réessayer':'Reprendre'}</button>`);
+  btns.push(`<button class="btn bd" data-a="del" data-id="${esc(d.id)}">🗑 Retirer</button>`);
+  const err = d.error ? `<div class="di" style="color:var(--err)">⚠ ${esc(d.error)}</div>` : '';
+  return `<div class="item"><div class="ih"><span class="fn">${ICO[d.category]||'📁'} ${esc(d.filename)}</span><span class="st st-${CLS[k]||'q'}">${esc(d.status)}</span></div>
+  <div class="pb"><div class="pf" style="width:${Math.min(100,d.progress||0).toFixed(1)}%;background:${COL[k]||'#a0a0b8'}"></div></div>
+  <div class="di"><span>${(d.progress||0).toFixed(1)}% — ${fs(d.downloaded)} / ${fs(d.size)}</span><span>${active?fs(d.speed)+'/s · ETA '+fe(d.eta):''}</span></div>${err}
+  <div class="da">${btns.join('')}</div></div>`;
+}
+function render(ds){
+  const l=$('dl');
+  l.innerHTML = ds.length ? ds.map(card).join('') : '<div class="empty"><div class="ico">📥</div><p>Aucun téléchargement</p></div>';
+}
+function ustats(s){$('ac').textContent=s.active||0;$('ts').textContent=fs(s.total_speed||0)+'/s';$('tc').textContent=s.total||0}
+async function load(){const d=await api('/downloads');if(d)render(d.downloads||[]);const s=await api('/stats');if(s)ustats(s)}
+async function add(){
+  const u=$('ui').value.trim(); if(!u) return;
+  const r=await api('/downloads','POST',{url:u,quality:$('qs').value});
+  if(r&&r.status==='ok'){$('ui').value='';toast(r.duplicate?'Déjà dans la liste':'Ajouté');load()} else toast((r&&r.msg)||'Échec de l\'ajout',1);
+}
+$('dl').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-a]'); if(!b) return;
+  const id=b.dataset.id, a=b.dataset.a;
+  if(a==='pause') await api('/downloads/'+encodeURIComponent(id)+'/pause','POST');
+  else if(a==='resume') await api('/downloads/'+encodeURIComponent(id)+'/resume','POST');
+  else if(a==='del' && confirm('Retirer ce téléchargement ?')) await api('/downloads/'+encodeURIComponent(id),'DELETE');
+  load();
+});
+$('b-add').onclick=add; $('b-ref').onclick=load;
+$('b-pa').onclick=async()=>{await api('/downloads/pause-all','POST');load()};
+$('b-ra').onclick=async()=>{await api('/downloads/resume-all','POST');load()};
+$('b-cc').onclick=async()=>{await api('/downloads/clear-completed','POST');load()};
+$('ui').addEventListener('keydown',e=>{if(e.key==='Enter')add()});
+load(); setInterval(load, 2000);
+</script></body></html>

@@ -14,12 +14,15 @@ from datetime import datetime
 from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLabel, QTextEdit, QVBoxLayout, QWidget,
+    QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QTextEdit,
+    QVBoxLayout, QWidget,
 )
 
 from constants import CHROME_DIR, FIREFOX_DIR, APP_VERSION
 from extension.generator import generate_browser_extension
-from ui.components import PageHeader, button, form_layout, section_label
+from ui.components import (ActionRow, PageHeader, TwoColumns, button,
+                           form_layout, section_label)
+from theme import HEIGHT, LAYOUT, SPACE
 
 
 class ExtensionPage(QWidget):
@@ -42,8 +45,8 @@ class ExtensionPage(QWidget):
     def _build_ui(self):
         self.setObjectName("page")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 16)
-        layout.setSpacing(12)
+        layout.setContentsMargins(LAYOUT["page"], SPACE["lg"] + SPACE["xs"], LAYOUT["page"], SPACE["lg"])
+        layout.setSpacing(SPACE['md'])
 
         layout.addWidget(PageHeader(
             "Extension navigateur",
@@ -51,17 +54,15 @@ class ExtensionPage(QWidget):
             f"« Télécharger avec PyDM ». Version {APP_VERSION}.",
             icon_name="puzzle"))
 
-        body = QHBoxLayout()
-        body.setSpacing(16)
 
         # ── Colonne gauche : état + actions ─────────────────────────
         left = QFrame()
         left.setObjectName("panel")
         ll = QVBoxLayout(left)
-        ll.setContentsMargins(16, 16, 16, 16)
-        ll.setSpacing(12)
+        ll.setContentsMargins(LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"])
+        ll.setSpacing(SPACE['md'])
 
-        ll.addWidget(section_label("ÉTAT DU SERVICE"))
+        ll.addWidget(section_label("État du service"))
         form = form_layout()
         form.setContentsMargins(0, 0, 0, 0)
         form.setHorizontalSpacing(16)
@@ -84,15 +85,14 @@ class ExtensionPage(QWidget):
         self.gen_btn = button("Générer / mettre à jour les extensions", "primary",
                               self._generate, icon_name="puzzle",
                               tip="Réécrit les fichiers avec le port et le jeton actuels")
-        self.gen_btn.setMinimumHeight(40)
+        self.gen_btn.setMinimumHeight(HEIGHT["control"])
         self.test_btn = button("Tester la connexion", "secondary", self._test,
                                icon_name="link",
                                tip="Vérifie que le serveur d'interception répond avec le jeton")
-        act = QHBoxLayout()
-        act.setSpacing(8)
-        act.addWidget(self.gen_btn, 1)
-        act.addWidget(self.test_btn)
-        ll.addLayout(act)
+        self.gen_btn.setSizePolicy(QSizePolicy.Policy.Expanding,
+                                   QSizePolicy.Policy.Fixed)
+        self.actions_main = ActionRow([self.gen_btn, self.test_btn])
+        ll.addWidget(self.actions_main)
 
         self.status_area = QTextEdit()
         self.status_area.setReadOnly(True)
@@ -103,29 +103,26 @@ class ExtensionPage(QWidget):
             "Firefox avec le port et le jeton courants ; les chemins s'affichent ici.")
         ll.addWidget(self.status_area, 1)
 
-        btns = QHBoxLayout()
-        btns.setSpacing(6)
-        btns.addWidget(button("Dossier Chrome", "ghost",
-                              lambda: self._open(CHROME_DIR), icon_name="folder"))
-        btns.addWidget(button("Dossier Firefox", "ghost",
-                              lambda: self._open(FIREFOX_DIR), icon_name="folder"))
-        btns.addWidget(button("Copier le chemin", "ghost",
-                              lambda: QGuiApplication.clipboard().setText(str(CHROME_DIR)),
-                              icon_name="copy",
-                              tip="Copie le chemin du dossier Chrome"))
-        btns.addWidget(button("Tableau de bord", "ghost",
-                              self.open_dashboard_requested.emit, icon_name="globe"))
-        btns.addStretch(1)
-        ll.addLayout(btns)
-        body.addWidget(left, 3)
+        self.actions_dirs = ActionRow([
+            button("Dossier Chrome", "ghost",
+                   lambda: self._open(CHROME_DIR), icon_name="folder"),
+            button("Dossier Firefox", "ghost",
+                   lambda: self._open(FIREFOX_DIR), icon_name="folder"),
+            button("Copier le chemin", "ghost",
+                   lambda: QGuiApplication.clipboard().setText(str(CHROME_DIR)),
+                   icon_name="copy", tip="Copie le chemin du dossier Chrome"),
+            button("Tableau de bord", "ghost",
+                   self.open_dashboard_requested.emit, icon_name="globe"),
+        ])
+        ll.addWidget(self.actions_dirs)
 
         # ── Colonne droite : installation pas à pas ────────────────
         right = QFrame()
         right.setObjectName("panel")
         rl = QVBoxLayout(right)
-        rl.setContentsMargins(16, 16, 16, 16)
-        rl.setSpacing(10)
-        rl.addWidget(section_label("INSTALLATION"))
+        rl.setContentsMargins(LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"])
+        rl.setSpacing(SPACE['sm'] + 2)
+        rl.addWidget(section_label("Installation"))
         steps = (
             ("Chrome / Edge / Brave",
              "Ouvrez <code>chrome://extensions</code>, activez le <i>Mode développeur</i>, "
@@ -143,16 +140,17 @@ class ExtensionPage(QWidget):
             step = QFrame()
             step.setObjectName("card")
             sl = QHBoxLayout(step)
-            sl.setContentsMargins(12, 10, 12, 10)
-            sl.setSpacing(10)
+            sl.setContentsMargins(SPACE["md"], SPACE["sm"] + 2, SPACE["md"],
+                                 SPACE["sm"] + 2)
+            sl.setSpacing(SPACE['sm'] + 2)
             num = QLabel(str(i))
             num.setObjectName("chip")
-            num.setFixedSize(24, 24)
+            num.setFixedSize(HEIGHT["icon_lg"], HEIGHT["icon_lg"])
             num.setAlignment(Qt.AlignmentFlag.AlignCenter)
             sl.addWidget(num, 0, Qt.AlignmentFlag.AlignTop)
             col = QVBoxLayout()
             col.setContentsMargins(0, 0, 0, 0)
-            col.setSpacing(2)
+            col.setSpacing(SPACE['xs'] // 2)
             t = QLabel(title)
             t.setObjectName("label_title")
             d = QLabel(text)
@@ -164,9 +162,14 @@ class ExtensionPage(QWidget):
             sl.addLayout(col, 1)
             rl.addWidget(step)
         rl.addStretch(1)
-        body.addWidget(right, 2)
-
-        layout.addLayout(body, 1)
+        columns = TwoColumns(left, right, stretch=(3, 2))
+        scroll = QScrollArea()
+        scroll.setObjectName("page")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(columns)
+        layout.addWidget(scroll, 1)
 
     # ── Données ──────────────────────────────────────────────────
 

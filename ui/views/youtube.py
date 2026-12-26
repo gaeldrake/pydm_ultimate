@@ -9,8 +9,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QFileDialog, QFrame, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QMessageBox, QTableWidget, QTableWidgetItem,
-    QTextEdit, QVBoxLayout, QWidget,
+    QHeaderView, QLabel, QLineEdit, QMessageBox, QScrollArea, QTableWidget,
+    QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from constants import (AUDIO_FORMATS, AUDIO_QUALITIES, VIDEO_FORMATS,
@@ -19,9 +19,10 @@ from managers.link_queue import link_queue
 from models import DownloadType, LinkStatus
 from services.youtube_utils import parse_timecode, validate_playlist_items
 from ui.card_list import CardList
-from themes import T
-from ui.components import (DropZone, EmptyState, PageHeader, PathField, SelectField,
-                           UrlBar, button, form_layout, section_label)
+from theme import HEIGHT, LAYOUT, SPACE, T
+from ui.components import (ActionRow, DropZone, EmptyState, PageHeader, PathField,
+                           SelectField, TwoColumns, UrlBar, button, form_layout,
+                           section_label)
 from utils import extract_urls, format_duration, fmt_views
 
 _VIDEO_QUALITIES = VIDEO_QUALITIES      # source unique : constants.py
@@ -51,8 +52,8 @@ class YouTubePage(QWidget):
     def _build_ui(self):
         self.setObjectName("page")
         page = QVBoxLayout(self)
-        page.setContentsMargins(24, 20, 24, 16)
-        page.setSpacing(12)
+        page.setContentsMargins(LAYOUT["page"], SPACE["lg"] + SPACE["xs"], LAYOUT["page"], SPACE["lg"])
+        page.setSpacing(SPACE['md'])
 
         head = PageHeader(
             "YouTube",
@@ -60,21 +61,19 @@ class YouTubePage(QWidget):
             "le téléchargement.", icon_name="play")
         page.addWidget(head)
 
-        body = QHBoxLayout()
-        body.setSpacing(16)
 
         # ── Colonne gauche : saisie + file d'analyse ───────────────
         left = QFrame()
         left.setObjectName("panel")
         ll = QVBoxLayout(left)
-        ll.setContentsMargins(16, 16, 16, 16)
-        ll.setSpacing(10)
+        ll.setContentsMargins(LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"])
+        ll.setSpacing(SPACE['sm'] + 2)
 
-        ll.addWidget(section_label("LIENS À ANALYSER"))
+        ll.addWidget(section_label("Liens à analyser"))
         row = QHBoxLayout()
-        row.setSpacing(8)
+        row.setSpacing(SPACE['sm'])
         self.url_input = UrlBar("https://www.youtube.com/watch?v=…")
-        self.url_input.setMinimumHeight(38)
+        self.url_input.setMinimumHeight(HEIGHT["control"] - 2)
         self.url_input.returnPressed.connect(self._add_url)
         row.addWidget(self.url_input, 1)
         row.addWidget(button("Ajouter", "primary", self._add_url, icon_name="plus"))
@@ -83,17 +82,17 @@ class YouTubePage(QWidget):
         ll.addLayout(row)
 
         dz = DropZone(text="Glissez-déposez des liens YouTube ici")
-        dz.setFixedHeight(44)
+        dz.setFixedHeight(HEIGHT["row"])
         dz.urls_dropped.connect(self._add_urls)
         ll.addWidget(dz)
 
         self.bulk_area = QTextEdit()
         self.bulk_area.setPlaceholderText("Ou collez plusieurs URLs ici (une par ligne)…")
-        self.bulk_area.setFixedHeight(64)
+        self.bulk_area.setFixedHeight(HEIGHT["topbar"])
         self.bulk_area.setAcceptRichText(False)
         ll.addWidget(self.bulk_area)
         bulk_row = QHBoxLayout()
-        bulk_row.setSpacing(8)
+        bulk_row.setSpacing(SPACE['sm'])
         bulk_hint = QLabel("Une URL par ligne")
         bulk_hint.setObjectName("hint")
         bulk_row.addWidget(bulk_hint)
@@ -113,6 +112,7 @@ class YouTubePage(QWidget):
         self.link_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.link_table.setAlternatingRowColors(False)
         self.link_table.verticalHeader().setVisible(False)
+        self.link_table.verticalHeader().setDefaultSectionSize(HEIGHT["row"])
         self.link_table.setShowGrid(False)
         self.link_table.itemChanged.connect(self._on_item_changed)
         self.link_table.cellClicked.connect(self._cell_clicked)
@@ -124,34 +124,37 @@ class YouTubePage(QWidget):
         self.link_empty.setVisible(False)
         ll.addWidget(self.link_empty, 1)
 
-        ctrl = QHBoxLayout()
-        ctrl.setSpacing(6)
-        ctrl.addWidget(button("Tout", "ghost", lambda: self._select_all(True),
-                              tip="Tout cocher", icon_name="check"))
-        ctrl.addWidget(button("Rien", "ghost", lambda: self._select_all(False),
-                              tip="Tout décocher", icon_name="x"))
-        ctrl.addWidget(button("Réessayer", "ghost", link_queue.retry_all_failed,
-                              tip="Relancer l'analyse des liens en échec",
-                              icon_name="refresh"))
-        ctrl.addWidget(button("Retirer", "ghost", self._remove_selected,
-                              tip="Retirer les lignes sélectionnées", icon_name="trash"))
-        ctrl.addWidget(button("Vider", "ghost", link_queue.clear_all,
-                              tip="Vider la file d'analyse", icon_name="trash"))
-        ctrl.addStretch(1)
+        self.actions_links = ActionRow([
+            button("Tout", "ghost", lambda: self._select_all(True),
+                   tip="Tout cocher", icon_name="check"),
+            button("Rien", "ghost", lambda: self._select_all(False),
+                   tip="Tout décocher", icon_name="x"),
+            button("Réessayer", "ghost", link_queue.retry_all_failed,
+                   tip="Relancer l'analyse des liens en échec", icon_name="refresh"),
+            button("Retirer", "ghost", self._remove_selected,
+                   tip="Retirer les lignes sélectionnées", icon_name="trash"),
+            button("Vider", "ghost", link_queue.clear_all,
+                   tip="Vider la file d'analyse", icon_name="trash"),
+        ])
         self.link_stats_lbl = QLabel()
         self.link_stats_lbl.setObjectName("label_meta")
-        ctrl.addWidget(self.link_stats_lbl)
-        ll.addLayout(ctrl)
-        body.addWidget(left, 7)
+        self.link_stats_row = QHBoxLayout()
+        self.link_stats_row.setContentsMargins(0, 0, 0, 0)
+        self.link_stats_row.setSpacing(SPACE["sm"])
+        self.link_stats_row.addWidget(self.actions_links, 1)
+        self.link_stats_row.addWidget(self.link_stats_lbl, 0,
+                                      Qt.AlignmentFlag.AlignRight)
+        ll.addLayout(self.link_stats_row)
+
 
         # ── Colonne droite : options + téléchargements en cours ────
         right = QFrame()
         right.setObjectName("panel")
         rl = QVBoxLayout(right)
-        rl.setContentsMargins(16, 16, 16, 16)
-        rl.setSpacing(10)
+        rl.setContentsMargins(LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"], LAYOUT["card_pad_sm"])
+        rl.setSpacing(SPACE['sm'] + 2)
 
-        rl.addWidget(section_label("OPTIONS DE TÉLÉCHARGEMENT"))
+        rl.addWidget(section_label("Options de téléchargement"))
         form = form_layout()
         form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft)
         form.setFormAlignment(Qt.AlignmentFlag.AlignTop)
@@ -181,7 +184,7 @@ class YouTubePage(QWidget):
         self.playlist_items.setPlaceholderText("ex : 1-3,5 (vide = tout)")
         form.addRow("Playlist", self.playlist_items)
         clip = QHBoxLayout()
-        clip.setSpacing(8)
+        clip.setSpacing(SPACE['sm'])
         self.clip_start = QLineEdit()
         self.clip_start.setPlaceholderText("début 0:30")
         self.clip_end = QLineEdit()
@@ -211,10 +214,10 @@ class YouTubePage(QWidget):
         self.dl_btn = button("Télécharger la sélection", "primary",
                              self._download_selected, icon_name="download",
                              tip="Lancer le téléchargement des liens cochés")
-        self.dl_btn.setMinimumHeight(38)
+        self.dl_btn.setMinimumHeight(HEIGHT["control"] - 2)
         rl.addWidget(self.dl_btn)
 
-        rl.addWidget(section_label("EN COURS"))
+        rl.addWidget(section_label("En cours"))
         self.cards = CardList(
             self.manager,
             lambda i: i.download_type == DownloadType.VIDEO and i.status.name != "COMPLETED"
@@ -223,9 +226,15 @@ class YouTubePage(QWidget):
             "« Téléchargements » et « Historique ».")
         self.cards.message.connect(self.link_stats_lbl.setText)
         rl.addWidget(self.cards, 1)
-        body.addWidget(right, 5)
 
-        page.addLayout(body, 1)
+        columns = TwoColumns(left, right, stretch=(7, 5))
+        scroll = QScrollArea()
+        scroll.setObjectName("page")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(columns)
+        page.addWidget(scroll, 1)
 
     # ── Options ──────────────────────────────────────────────────
 

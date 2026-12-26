@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout
 
-from themes import T, icon
+from theme import HEIGHT, SPACE, T, icon
 from ui.components.buttons import button
 
 
@@ -15,12 +15,13 @@ class EmptyState(QFrame):
         self.setObjectName("empty_state")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(32, 40, 32, 40)
-        lay.setSpacing(12)
+        lay.setContentsMargins(SPACE["2xl"], SPACE["lg"], SPACE["2xl"], SPACE["lg"])
+        lay.setSpacing(SPACE['md'])
         lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         head = QLabel()
-        head.setPixmap(icon(icon_name, T("text3"), 40).pixmap(40, 40))
+        head.setPixmap(icon(icon_name, T("text3"), HEIGHT["icon_xl"]).pixmap(
+            HEIGHT["icon_xl"], HEIGHT["icon_xl"]))
         head.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(head)
 
@@ -40,7 +41,6 @@ class EmptyState(QFrame):
         self.action_btn = button(action_text, "secondary", on_action,
                                  tip=action_text) if action_text else None
         if self.action_btn is not None:
-            lay.addSpacing(4)
             lay.addWidget(self.action_btn, 0, Qt.AlignmentFlag.AlignHCenter)
 
     def resizeEvent(self, event):

@@ -3,7 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel, QSizePolicy
 
 from models import DownloadStatus
-from themes import FONT_MICRO, T
+from theme import FONT_MICRO, T
 
 
 def status_color(status: DownloadStatus) -> str:

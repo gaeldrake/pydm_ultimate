@@ -4,7 +4,9 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QComboBox, QFormLayout, QHBoxLayout, QLineEdit,
                                QWidget)
 
-from themes import HEIGHT, T, icon
+from theme import HEIGHT, LAYOUT, SPACE, T, icon
+
+LAYOUT_GAP = LAYOUT["field_gap"]
 from ui.components.buttons import icon_button
 
 
@@ -16,7 +18,7 @@ class UrlBar(QLineEdit):
         self.setObjectName("url_bar")
         self.setPlaceholderText(placeholder)
         self.setClearButtonEnabled(True)
-        self.setMinimumHeight(42)
+        self.setMinimumHeight(HEIGHT["control"] + SPACE["sm"])
         self.setAccessibleName("URL à télécharger")
 
 
@@ -55,14 +57,14 @@ class PathField(QWidget):
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(8)
+        lay.setSpacing(SPACE["sm"])
         self.line = QLineEdit()
         self.line.setPlaceholderText(placeholder)
         self.line.setClearButtonEnabled(True)
         self.line.setFixedHeight(HEIGHT["field"])
         lay.addWidget(self.line, 1)
         if on_browse is not None:
-            btn = icon_button("folder", on_browse, tip="Choisir un dossier…", size=34)
+            btn = icon_button("folder", on_browse, tip="Choisir un dossier…")
             lay.addWidget(btn)
         self.setFocusProxy(self.line)
         # Raccourcis d'API pour les vues : setText/text/textChanged délégués.
@@ -84,7 +86,7 @@ def form_layout(parent=None) -> QFormLayout:
     f.setFormAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
     f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
     f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.DontWrapRows)
-    f.setHorizontalSpacing(16)
-    f.setVerticalSpacing(10)
+    f.setHorizontalSpacing(SPACE["lg"])
+    f.setVerticalSpacing(LAYOUT_GAP)
     f.setContentsMargins(0, 0, 0, 0)
     return f

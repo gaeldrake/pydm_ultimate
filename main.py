@@ -361,14 +361,16 @@ def main() -> None:
 
     # ── 9. config + theme ─────────────────────────────────────────────────
     from config import ConfigManager
-    from themes import build_stylesheet
-    import themes as themes_mod
+    import theme as theme_mod
 
     config = ConfigManager()
-    initial_theme = config.get("theme", "midnight")
-    themes_mod.CURRENT_THEME = initial_theme
-    app.setStyleSheet(build_stylesheet(initial_theme))
-    logger.info("Theme loaded: %s", initial_theme)
+    initial_theme = config.get("theme", theme_mod.DEFAULT_THEME)
+    theme_mod.CURRENT_THEME = initial_theme
+    family = theme_mod.load_fonts()          # Inter si présente, sinon repli
+    app.setStyleSheet(theme_mod.build_stylesheet(initial_theme))
+    app.setFont(theme_mod.app_font())
+    theme_mod.write_stylesheet()             # style.qss toujours à jour
+    logger.info("Theme loaded: %s (fonte: %s)", initial_theme, family)
 
     # ── 10. MainWindow ────────────────────────────────────────────────────
     from ui.main_window import MainWindow

@@ -3,7 +3,7 @@ from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
 
-from themes import HEIGHT, T, icon
+from theme import HEIGHT, LAYOUT, T, icon
 from ui.components.buttons import button
 
 
@@ -12,8 +12,8 @@ def nav_item(icon_name: str, label: str, callback=None, tip: str = "") -> QPushB
     btn = QPushButton(label)
     btn.setObjectName("nav_item")
     btn.setCursor(QCursor(Qt.CursorShape.PointingHandCursor))
-    btn.setIcon(icon(icon_name, T("text2"), 18))
-    btn.setIconSize(QSize(18, 18))
+    btn.setIcon(icon(icon_name, T("text2"), HEIGHT["icon"]))
+    btn.setIconSize(QSize(HEIGHT["icon"], HEIGHT["icon"]))
     btn.setFixedHeight(HEIGHT["nav"])
     btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     btn.setAccessibleName(label)
@@ -24,9 +24,15 @@ def nav_item(icon_name: str, label: str, callback=None, tip: str = "") -> QPushB
     return btn
 
 
-def section_label(text: str) -> QLabel:
-    lbl = QLabel(text.upper())
-    lbl.setObjectName("section_label")
+def section_label(text: str, caption: bool = False) -> QLabel:
+    """Titre de section.
+
+    ``caption=True`` donne la variante légende (12 px / 500, capitales
+    espacées) utilisée dans la barre latérale, où le titre 18 px serait
+    disproportionné. Les pages gardent le titre de section (18 px / 600).
+    """
+    lbl = QLabel(text.upper() if caption else text)
+    lbl.setObjectName("section_caption" if caption else "section_label")
     return lbl
 
 
@@ -37,7 +43,7 @@ class ServiceRow(QWidget):
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(6)
+        lay.setSpacing(LAYOUT['label_gap'])
         self.dot = QLabel("●")
         self.text_lbl = QLabel(text)
         self.text_lbl.setObjectName("label_meta")
@@ -66,7 +72,7 @@ def tool_row(*buttons: QPushButton) -> QWidget:
     w = QWidget()
     lay = QHBoxLayout(w)
     lay.setContentsMargins(0, 0, 0, 0)
-    lay.setSpacing(6)
+    lay.setSpacing(LAYOUT['label_gap'])
     for b in buttons:
         lay.addWidget(b)
     lay.addStretch(1)

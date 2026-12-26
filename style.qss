@@ -1,0 +1,534 @@
+
+/* ═══ PyDM Ultimate — feuille générée par theme.py (ne pas éditer) ═══ */
+
+/* ── Base ─────────────────────────────────────────────────────────── */
+* { outline: 0; }
+QWidget {
+    background-color: #12151C;
+    color: #D6DBE5;
+    font-family: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'SF Pro Text', system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    selection-background-color: #6C5CE7;
+    selection-color: #FFFFFF;
+}
+QMainWindow, QDialog { background-color: #0B0D12; }
+QLabel, QCheckBox, QRadioButton, QGroupBox { background: transparent; }
+QToolTip {
+    background-color: #181C25; color: #F2F4F8;
+    border: 1px solid #303A4C; border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px; font-weight: 500;
+}
+QStatusBar {
+    background: #0B0D12; color: #9AA3B2;
+    border-top: 1px solid #262C38;
+    font-size: 12px;
+}
+QStatusBar::item { border: none; }
+
+/* ── Surfaces ─────────────────────────────────────────────────────── */
+#page { background: #12151C; }
+#content { background: transparent; }
+#topbar {
+    background: #0B0D12;
+    border-bottom: 1px solid #262C38;
+    min-height: 64px;
+    max-height: 64px;
+}
+/* La barre d'actions n'a pas de hauteur imposée : elle se replie sur deux
+   lignes à la largeur minimale de la fenêtre. */
+#toolbar {
+    background: #0B0D12;
+    border-bottom: 1px solid #262C38;
+}
+#topbar QLabel { background: transparent; }
+#panel, #card, #hero {
+    background: #181C25;
+    border: 1px solid #262C38;
+    border-radius: 12px;
+}
+#card:hover, #card_hover:hover { background: #1C202B; }
+#card_pad { background: transparent; }
+#download_card {
+    background: #181C25;
+    border: 1px solid #262C38;
+    border-radius: 12px;
+}
+#download_card:hover { border-color: #303A4C; background: #1C202A; }
+#sep { background: #262C38; border: none; max-height: 1px; min-height: 1px; }
+#sidebar {
+    background: #0B0D12;
+    border-right: 1px solid #262C38;
+}
+
+/* ── Typographie ──────────────────────────────────────────────────── */
+#page_title {
+    font-size: 24px; font-weight: 700; color: #F2F4F8;
+    letter-spacing: -0.4px;
+}
+#page_subtitle { font-size: 14px; font-weight: 400; color: #9AA3B2; }
+#section_label {
+    font-size: 18px; font-weight: 600; color: #F2F4F8;
+    letter-spacing: -0.2px;
+}
+#section_caption {
+    font-size: 12px; font-weight: 500; color: #5A6272;
+    letter-spacing: 1.1px;
+}
+#label_title { font-size: 15px; font-weight: 600; color: #F2F4F8; }
+#label_body { font-size: 14px; font-weight: 400; color: #D6DBE5; }
+#label_meta { font-size: 12px; font-weight: 500; color: #9AA3B2; }
+#label_mono {
+    font-family: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'DejaVu Sans Mono', monospace; font-size: 12px;
+    font-weight: 600; color: #9AA3B2;
+}
+#kpi_value { font-size: 28px; font-weight: 700; color: #F2F4F8; }
+#kpi_label {
+    font-size: 12px; font-weight: 500; color: #9AA3B2;
+}
+#kpi_hint { font-size: 12px; font-weight: 400; color: #5A6272; }
+#kpi_value[role="success"] { color: #22C55E; }
+#kpi_value[role="error"] { color: #EF4444; }
+#kpi_value[role="warning"] { color: #F59E0B; }
+#kpi_value[role="info"] { color: #A79BF5; }
+#kpi_value[role="accent"] { color: #7D6FF0; }
+#logo_badge {
+    background: #6C5CE7; color: #FFFFFF;
+    border-radius: 8px;
+}
+#logo_title {
+    font-size: 18px; font-weight: 700; color: #F2F4F8;
+    letter-spacing: -0.3px;
+}
+#logo_sub {
+    font-size: 11px; font-weight: 600; color: #7D6FF0;
+    letter-spacing: 1.4px;
+}
+#hint { color: #5A6272; font-size: 12px; font-weight: 400; }
+#empty_hint {
+    background: #181C25; border: 1px dashed #303A4C;
+    border-radius: 12px; color: #9AA3B2;
+    font-size: 12px; font-weight: 400;
+}
+#toast_layer { background: transparent; }
+
+/* ── Champs ───────────────────────────────────────────────────────── */
+QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+    background: #12151C;
+    border: 1px solid #262C38;
+    border-radius: 8px;
+    padding: 0 15px;
+    min-height: 40px;
+    color: #F2F4F8;
+    font-size: 14px;
+}
+QPlainTextEdit, QTextEdit { padding: 8px 12px; }
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover, QDoubleSpinBox:hover {
+    border-color: #303A4C; background: #191D26;
+}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+    border: 2px solid #6C5CE7;
+    padding: 0 14px;
+    background: #181C25;
+}
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled,
+QPlainTextEdit:disabled, QTextEdit:disabled {
+    color: #5A6272; background: #12151C; border-color: #262C38;
+}
+QLineEdit[invalid="true"] { border: 2px solid #EF4444; }
+QLineEdit[valid="true"] { border: 2px solid #22C55E; }
+QComboBox { padding-right: 34px; }
+QComboBox::drop-down {
+    border: none; width: 28px; subcontrol-origin: padding;
+    subcontrol-position: center right;
+}
+QComboBox::down-arrow { image: url(/tmp/pydm-ui-assets/chevron_9aa3b2.svg); width: 12px; height: 12px; }
+QComboBox::down-arrow:disabled { image: none; }
+QComboBox:on { border-color: #6C5CE7; }
+QComboBox QAbstractItemView {
+    background: #181C25; color: #D6DBE5;
+    border: 1px solid #303A4C; border-radius: 8px;
+    padding: 4px; outline: 0;
+    selection-background-color: rgba(108,92,231,0.16); selection-color: #F2F4F8;
+}
+QComboBox QAbstractItemView::item {
+    min-height: 28px; padding: 0 8px;
+    border-radius: 6px;
+}
+QSpinBox, QDoubleSpinBox { padding-right: 24px; }
+QSpinBox::up-button, QDoubleSpinBox::up-button {
+    subcontrol-origin: border; subcontrol-position: top right;
+    width: 20px; height: 50%; border: none; margin: 2px 3px 0 0;
+    background: transparent; border-top-right-radius: 6px;
+}
+QSpinBox::down-button, QDoubleSpinBox::down-button {
+    subcontrol-origin: border; subcontrol-position: bottom right;
+    width: 20px; height: 50%; border: none; margin: 0 3px 2px 0;
+    background: transparent; border-bottom-right-radius: 6px;
+}
+QSpinBox::up-button:hover, QSpinBox::down-button:hover,
+QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {
+    background: #202531;
+}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { image: url(/tmp/pydm-ui-assets/caret_9aa3b2.svg); width: 8px; height: 8px; }
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: url(/tmp/pydm-ui-assets/chevron_9aa3b2.svg); width: 8px; height: 8px; }
+
+/* ── Cases, boutons radio, interrupteurs ──────────────────────────── */
+QCheckBox, QRadioButton {
+    spacing: 12px; color: #D6DBE5;
+    min-height: 40px; font-size: 14px;
+}
+QCheckBox::indicator, QRadioButton::indicator {
+    width: 18px; height: 18px;
+    border: 1px solid #303A4C; background: #12151C;
+    border-radius: 5px;
+}
+QRadioButton::indicator { border-radius: 9px; }
+QCheckBox::indicator:hover, QRadioButton::indicator:hover { border-color: #6C5CE7; }
+QCheckBox::indicator:checked {
+    background: #6C5CE7; border-color: #6C5CE7; image: url(/tmp/pydm-ui-assets/check_ffffff.svg);
+}
+QRadioButton::indicator:checked { background: #6C5CE7; border-color: #6C5CE7; image: url(/tmp/pydm-ui-assets/dot_ffffff.svg); }
+QCheckBox::indicator:checked:hover, QRadioButton::indicator:checked:hover {
+    background: #7D6FF0; border-color: #7D6FF0;
+}
+QCheckBox::indicator:focus, QRadioButton::indicator:focus {
+    border: 2px solid #6C5CE7;
+}
+QCheckBox:disabled, QRadioButton:disabled { color: #5A6272; }
+QCheckBox::indicator:disabled { background: #12151C; border-color: #262C38; }
+QCheckBox::indicator:checked:disabled {
+    background: #2A3040; border-color: #262C38; image: none;
+}
+/* Interrupteur : widget dessiné (ui/components/controls.py), état via QSS */
+#switch_track { background: #2A3040; border-radius: 11px; border: none; }
+#switch_track[on="true"] { background: #6C5CE7; }
+#switch_knob { background: #F2F4F8; border-radius: 8px; border: none; }
+
+/* ── Boutons ──────────────────────────────────────────────────────── */
+QPushButton {
+    background: #181C25; color: #D6DBE5;
+    border: 1px solid #262C38; border-radius: 8px;
+    padding: 0 16px; min-height: 40px;
+    font-size: 14px; font-weight: 600;
+}
+QPushButton:hover { background: #202531; color: #F2F4F8; border-color: #303A4C; }
+QPushButton:pressed { background: #2A3040; }
+QPushButton:focus { border: 2px solid #6C5CE7; padding: 0 15px; }
+QPushButton:disabled {
+    background: #12151C; color: #5A6272; border-color: #262C38;
+}
+#btn_primary {
+    background: #6C5CE7; color: #FFFFFF;
+    border: 1px solid #6C5CE7; border-radius: 8px;
+    padding: 0 16px; min-height: 40px;
+    font-size: 14px; font-weight: 600;
+}
+/* Survol : bordure et halo dans l'accent clair, fond conservé → texte blanc
+   à 4.86:1 (blanc sur #7D6FF0 ne plafonne qu'à 3.9:1). */
+#btn_primary:hover {
+    background: #7162EA; border-color: #7D6FF0; color: #FFFFFF;
+}
+#btn_primary:pressed { background: #5A4BD1; border-color: #5A4BD1; }
+#btn_primary:focus { border: 2px solid #F2F4F8; padding: 0 15px; }
+#btn_primary:disabled {
+    background: #2A3040; color: #5A6272; border-color: #262C38;
+}
+#btn_secondary {
+    background: transparent; color: #D6DBE5;
+    border: 1px solid #262C38; border-radius: 8px;
+    padding: 0 16px; min-height: 40px;
+    font-weight: 500;
+}
+#btn_secondary:hover { background: #202531; color: #F2F4F8; border-color: #7D6FF0; }
+#btn_secondary:pressed { background: #2A3040; }
+#btn_secondary:focus { border: 2px solid #6C5CE7; padding: 0 15px; }
+#btn_secondary:disabled { color: #5A6272; border-color: #262C38; background: transparent; }
+#btn_ghost {
+    background: transparent; color: #9AA3B2; border: 1px solid transparent;
+    border-radius: 8px; padding: 0 12px;
+    min-height: 40px; font-weight: 500;
+}
+#btn_ghost:hover { background: #202531; color: #F2F4F8; }
+#btn_ghost:pressed { background: #2A3040; }
+#btn_ghost:focus { border: 2px solid #6C5CE7; }
+#btn_ghost:disabled { color: #5A6272; background: transparent; }
+#btn_danger {
+    background: transparent; color: #EF4444;
+    border: 1px solid rgba(239,68,68,0.45);
+    border-radius: 8px; padding: 0 16px;
+    min-height: 40px; font-weight: 600;
+}
+#btn_danger:hover { background: rgba(239,68,68,0.12); border-color: #EF4444; }
+#btn_danger:pressed { background: rgba(239,68,68,0.2); }
+#btn_danger:focus { border: 2px solid #EF4444; padding: 0 15px; }
+#btn_danger:disabled { color: #5A6272; border-color: #262C38; background: transparent; }
+#btn_success {
+    background: #22C55E; color: #0B0D12;
+    border: 1px solid #22C55E; border-radius: 8px;
+    padding: 0 16px; min-height: 40px;
+    font-weight: 600;
+}
+#btn_success:hover { background: #1FAF55; }
+#btn_success:focus { border: 2px solid #F2F4F8; }
+#btn_success:disabled { background: #2A3040; color: #5A6272; border-color: #262C38; }
+#btn_icon {
+    background: transparent; color: #9AA3B2; border: 1px solid transparent;
+    border-radius: 8px; padding: 0;
+    min-height: 40px; min-width: 40px;
+}
+#btn_icon:hover { background: #202531; color: #F2F4F8; }
+#btn_icon:pressed { background: #2A3040; }
+#btn_icon:focus { border: 2px solid #6C5CE7; }
+#btn_icon:disabled { color: #5A6272; background: transparent; }
+#btn_card {
+    background: #202531; color: #D6DBE5; border: none;
+    border-radius: 6px; padding: 0 12px;
+    min-height: 28px; font-size: 12px;
+    font-weight: 500;
+}
+#btn_card:hover { background: #2A3040; color: #F2F4F8; }
+#btn_card:focus { border: 2px solid #6C5CE7; }
+#btn_card:disabled { color: #5A6272; background: #181C25; }
+#btn_card_danger {
+    background: transparent; color: #EF4444; border: none;
+    border-radius: 6px; padding: 0 12px;
+    min-height: 28px; font-size: 12px;
+    font-weight: 500;
+}
+#btn_card_danger:hover { background: rgba(239,68,68,0.12); }
+#btn_card_danger:focus { border: 2px solid #EF4444; }
+
+/* ── Barre latérale ───────────────────────────────────────────────── */
+#nav_item {
+    background: transparent; color: #9AA3B2;
+    border: 1px solid transparent; border-radius: 8px;
+    padding: 0 12px; min-height: 40px;
+    text-align: left; font-weight: 500; font-size: 14px;
+}
+#nav_item:hover { background: #181C25; color: #F2F4F8; }
+#nav_item:focus { border-color: #6C5CE7; }
+#nav_item_active {
+    background: rgba(108,92,231,0.16); color: #F2F4F8;
+    border: 1px solid rgba(108,92,231,0.24); border-radius: 8px;
+    padding: 0 12px; min-height: 40px;
+    text-align: left; font-weight: 600; font-size: 14px;
+}
+#nav_item_active:focus { border-color: #7D6FF0; }
+#nav_count {
+    background: #202531; color: #D6DBE5;
+    border-radius: 8px; padding: 0 6px;
+    font-size: 11px; font-weight: 700; min-width: 18px;
+}
+#service_dot_on { color: #22C55E; font-size: 12px; }
+#service_dot_off { color: #5A6272; font-size: 12px; }
+#service_dot_warn { color: #F59E0B; font-size: 12px; }
+
+/* ── Onglets ──────────────────────────────────────────────────────── */
+QTabWidget::pane { border: none; background: transparent; top: -1px; }
+QTabBar { background: transparent; }
+QTabBar::tab {
+    background: transparent; color: #9AA3B2;
+    padding: 0 16px; margin-right: 8px;
+    border: 1px solid transparent; border-radius: 8px;
+    min-height: 40px;
+    font-weight: 600; font-size: 14px;
+}
+QTabBar::tab:hover { background: #181C25; color: #F2F4F8; }
+QTabBar::tab:selected { background: rgba(108,92,231,0.16); color: #F2F4F8; border-color: rgba(108,92,231,0.24); }
+QTabBar::tab:focus { border-color: #6C5CE7; }
+
+/* ── Progression ──────────────────────────────────────────────────── */
+QProgressBar {
+    background: #202531; border: none; border-radius: 3px;
+    height: 6px; text-align: center; color: transparent;
+}
+QProgressBar::chunk { background: #6C5CE7; border-radius: 3px; }
+#progress_info::chunk { background: #A79BF5; }
+#progress_success::chunk { background: #22C55E; }
+#progress_warning::chunk { background: #F59E0B; }
+#progress_error::chunk { background: #EF4444; }
+#progress_idle::chunk { background: #5A6272; }
+#progress_thin { height: 4px; border-radius: 2px; background: #202531; }
+#progress_hero { height: 8px; border-radius: 4px; }
+#progress_hero::chunk { border-radius: 4px; }
+
+/* ── Tableaux ─────────────────────────────────────────────────────── */
+QTableWidget, QTableView {
+    background: transparent; alternate-background-color: transparent;
+    border: none; gridline-color: transparent;
+    selection-background-color: rgba(108,92,231,0.16); selection-color: #F2F4F8;
+    font-size: 14px;
+}
+QHeaderView::section {
+    background: transparent; color: #9AA3B2;
+    border: none; border-bottom: 1px solid #262C38;
+    padding: 8px 12px;
+    font-size: 12px; font-weight: 600;
+}
+QHeaderView::section:hover { color: #F2F4F8; }
+QTableWidget::item {
+    padding: 0 12px; border: none;
+    border-bottom: 1px solid rgba(38,44,56,0.6);
+}
+QTableWidget::item:hover { background: #202531; }
+QTableWidget::item:selected { background: rgba(108,92,231,0.16); color: #F2F4F8; }
+QTableCornerButton::section { background: transparent; border: none; }
+QListWidget {
+    background: #181C25; border: 1px solid #262C38;
+    border-radius: 12px; padding: 4px; color: #D6DBE5;
+}
+QListWidget::item { padding: 8px 12px; border-radius: 6px; }
+QListWidget::item:hover { background: #202531; }
+QListWidget::item:selected { background: rgba(108,92,231,0.16); color: #F2F4F8; }
+
+/* ── Barres de défilement fines ───────────────────────────────────── */
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar::handle:vertical {
+    background: #2A3040; border-radius: 4px; min-height: 32px;
+}
+QScrollBar::handle:vertical:hover { background: #303A4C; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
+QScrollBar::handle:horizontal {
+    background: #2A3040; border-radius: 4px; min-width: 32px;
+}
+QScrollBar::handle:horizontal:hover { background: #303A4C; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+QScrollArea { background: transparent; border: none; }
+
+/* ── Menus ────────────────────────────────────────────────────────── */
+QMenu {
+    background: #181C25; border: 1px solid #303A4C;
+    border-radius: 8px; padding: 4px;
+}
+QMenu::item {
+    padding: 8px 16px;
+    border-radius: 6px; color: #D6DBE5;
+    min-height: 28px;
+}
+QMenu::item:selected { background: rgba(108,92,231,0.16); color: #F2F4F8; }
+QMenu::item:disabled { color: #5A6272; }
+QMenu::separator { height: 1px; background: #262C38; margin: 4px 8px; }
+
+/* ── Pastilles d'état ─────────────────────────────────────────────── */
+#pill_success, #pill_warning, #pill_error, #pill_info, #pill_idle, #pill_playlist {
+    border-radius: 8px; padding: 2px 8px;
+    font-size: 11px; font-weight: 700;
+    border: 1px solid transparent;
+}
+#pill_success { background: rgba(34,197,94,0.14); color: #22C55E;
+                  border-color: rgba(34,197,94,0.35); }
+#pill_warning { background: rgba(245,158,11,0.14); color: #F59E0B;
+                  border-color: rgba(245,158,11,0.35); }
+#pill_error { background: rgba(239,68,68,0.14); color: #EF4444;
+                border-color: rgba(239,68,68,0.35); }
+#pill_info { background: rgba(167,155,245,0.14); color: #A79BF5;
+               border-color: rgba(167,155,245,0.35); }
+#pill_idle { background: #202531; color: #9AA3B2; border-color: #262C38; }
+#pill_playlist { background: rgba(196,181,253,0.14); color: #C4B5FD;
+                   border-color: rgba(196,181,253,0.35); }
+#chip {
+    background: #202531; color: #D6DBE5;
+    border-radius: 8px; padding: 2px 8px;
+    font-size: 11px; font-weight: 500;
+}
+#msg_error { color: #EF4444; font-size: 12px; }
+#msg_warning { color: #F59E0B; font-size: 12px; }
+#msg_info { color: #A79BF5; font-size: 12px; }
+#msg_success { color: #22C55E; font-size: 12px; }
+
+/* ── Zone d'URL et glisser-déposer ────────────────────────────────── */
+#url_bar {
+    background: #12151C; border: 1px solid #262C38;
+    border-radius: 8px; padding: 0 16px;
+    min-height: 48px; color: #F2F4F8;
+    font-size: 15px; font-weight: 400;
+}
+#url_bar:hover { border-color: #303A4C; }
+#url_bar:focus { border: 2px solid #6C5CE7; padding: 0 14px; }
+#drop_zone {
+    background: transparent; border: 1px dashed #303A4C;
+    border-radius: 12px; color: #9AA3B2;
+    min-height: 44px;
+    font-size: 12px; font-weight: 500;
+}
+#drop_zone_active {
+    background: rgba(108,92,231,0.16); border: 1px dashed #7D6FF0; color: #F2F4F8;
+    border-radius: 12px;
+}
+#empty_state {
+    background: #181C25; border: 1px solid #262C38;
+    border-radius: 12px;
+}
+#empty_title { font-size: 18px; font-weight: 600; color: #F2F4F8; }
+#empty_text { font-size: 14px; font-weight: 400; color: #9AA3B2; }
+
+/* ── Notifications ────────────────────────────────────────────────── */
+#toast, #toast_success, #toast_error, #toast_warning, #toast_info {
+    background: #181C25;
+    border: 1px solid #303A4C;
+    border-left: 3px solid #6C5CE7;
+    border-radius: 12px;
+}
+#toast_success { border-left-color: #22C55E; }
+#toast_error { border-left-color: #EF4444; }
+#toast_warning { border-left-color: #F59E0B; }
+#toast_info { border-left-color: #A79BF5; }
+#toast_title { font-size: 15px; font-weight: 600; color: #F2F4F8; }
+#toast_text { font-size: 12px; font-weight: 400; color: #9AA3B2; }
+
+/* ── Fenêtre flottante ────────────────────────────────────────────── */
+#float_win {
+    background: #181C25; border: 1px solid #303A4C;
+    border-radius: 12px;
+}
+#float_head {
+    background: #0B0D12; border-bottom: 1px solid #262C38;
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+}
+#float_row { background: transparent; border-radius: 8px; }
+#float_row:hover { background: #202531; }
+#float_list { background: transparent; }
+#float_url {
+    background: #12151C; border: 1px solid #262C38;
+    border-radius: 8px; padding: 0 12px;
+    font-size: 12px; color: #F2F4F8;
+    min-height: 40px;
+}
+#float_url:focus { border: 2px solid #6C5CE7; }
+#float_url[invalid="true"] { border: 1px solid #EF4444; }
+#float_url[valid="true"] { border: 1px solid #22C55E; }
+#console {
+    background: #0B0D12; color: #D6DBE5;
+    border: 1px solid #262C38; border-radius: 8px;
+    font-family: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'DejaVu Sans Mono', monospace; font-size: 12px;
+}
+
+/* ── Modales ──────────────────────────────────────────────────────── */
+QDialog { border-radius: 16px; }
+#dialog_body {
+    background: #181C25; border: 1px solid #303A4C;
+    border-radius: 16px;
+}
+#shortcut_overlay { background: rgba(11,13,18,0.6); }
+#shortcut_key {
+    background: #202531; color: #D6DBE5;
+    border-radius: 6px; padding: 4px 8px;
+    font-family: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'DejaVu Sans Mono', monospace; font-size: 12px;
+    font-weight: 600;
+}
+QSplitter::handle { background: #262C38; width: 1px; }
+QGroupBox {
+    border: 1px solid #262C38; border-radius: 12px;
+    margin-top: 12px; padding-top: 12px;
+    font-weight: 600;
+}
+QGroupBox::title {
+    subcontrol-origin: margin; left: 12px;
+    padding: 0 4px; color: #9AA3B2;
+}
+QMessageBox { background: #181C25; }
+QMessageBox QLabel { color: #F2F4F8; }

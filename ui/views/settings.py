@@ -11,13 +11,13 @@ import secrets
 from PySide6.QtCore import Signal
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QMessageBox, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from constants import DEFAULT_SETTINGS, VIDEO_QUALITY_CHOICES
-from themes import THEMES, theme_display_name
-from ui.components import (PageHeader, SelectField, button, form_layout,
+from theme import HEIGHT, LAYOUT, SPACE, THEMES, theme_display_name
+from ui.components import (PageHeader, SelectField, Switch, button, form_layout,
                            icon_button, section_label)
 
 _QUALITIES = [(label, label) for label, _ in VIDEO_QUALITY_CHOICES]
@@ -43,8 +43,8 @@ class SettingsPage(QWidget):
         card = QFrame()
         card.setObjectName("panel")
         lay = QVBoxLayout(card)
-        lay.setContentsMargins(16, 14, 16, 14)
-        lay.setSpacing(10)
+        lay.setContentsMargins(LAYOUT["card_pad_sm"], SPACE["md"] + SPACE["xs"] // 2, LAYOUT["card_pad_sm"], SPACE["md"] + SPACE["xs"] // 2)
+        lay.setSpacing(SPACE['sm'] + 2)
         lay.addWidget(section_label(title))
         form = form_layout()
         form.setFieldGrowthPolicy(form.FieldGrowthPolicy.ExpandingFieldsGrow)
@@ -54,7 +54,7 @@ class SettingsPage(QWidget):
     def _row_with_browse(self, edit, folder=True):
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(8)
+        row.setSpacing(SPACE['sm'])
         row.addWidget(edit, 1)
         row.addWidget(icon_button(
             "folder" if folder else "list",
@@ -73,7 +73,7 @@ class SettingsPage(QWidget):
 
         head_wrap = QWidget()
         head = QVBoxLayout(head_wrap)
-        head.setContentsMargins(24, 20, 24, 12)
+        head.setContentsMargins(LAYOUT["page"], SPACE["lg"] + SPACE["xs"], LAYOUT["page"], SPACE["md"])
         self.header = PageHeader(
             "Paramètres",
             "Chaque modification est appliquée immédiatement après enregistrement.",
@@ -89,7 +89,7 @@ class SettingsPage(QWidget):
         content.setMaximumWidth(920)
         cl = QVBoxLayout(content)
         cl.setContentsMargins(24, 0, 24, 24)
-        cl.setSpacing(12)
+        cl.setSpacing(SPACE['md'])
 
         # Général
         g, f = self._section("Général")
@@ -102,17 +102,17 @@ class SettingsPage(QWidget):
         self.segments.setFixedWidth(120)
         self.segments.setToolTip("Connexions parallèles par fichier HTTP (appliqué aux nouveaux téléchargements)")
         f.addRow("Segments HTTP par fichier :", self.segments)
-        self.auto_cat = QCheckBox("Classer automatiquement par type (Videos, Music, Documents…)")
+        self.auto_cat = Switch("Classer automatiquement par type (Videos, Music, Documents…)")
         self.auto_cat.setChecked(bool(c.get("auto_categorize", True)))
         f.addRow(self.auto_cat)
-        self.clip_monitor = QCheckBox("Proposer d'ajouter les URLs copiées dans le presse-papiers")
+        self.clip_monitor = Switch("Proposer d'ajouter les URLs copiées dans le presse-papiers")
         self.clip_monitor.setChecked(bool(c.get("clipboard_monitoring", True)))
         f.addRow(self.clip_monitor)
         cl.addWidget(g)
 
         # Reprise automatique
         g, f = self._section("Reprise automatique")
-        self.auto_retry_chk = QCheckBox("Réessayer automatiquement les échecs temporaires (réseau, 429, 5xx)")
+        self.auto_retry_chk = Switch("Réessayer automatiquement les échecs temporaires (réseau, 429, 5xx)")
         self.auto_retry_chk.setChecked(bool(c.get("auto_retry_failed", True)))
         f.addRow(self.auto_retry_chk)
         self.auto_retry_max = QSpinBox(); self.auto_retry_max.setRange(1, 10); self.auto_retry_max.setValue(int(c.get("auto_retry_max", 3)))
@@ -127,16 +127,16 @@ class SettingsPage(QWidget):
 
         # Notifications / fenêtre
         g, f = self._section("Notifications et fenêtre")
-        self.desktop_notif_chk = QCheckBox("Notifications bureau (téléchargement terminé / échec)")
+        self.desktop_notif_chk = Switch("Notifications bureau (téléchargement terminé / échec)")
         self.desktop_notif_chk.setChecked(bool(c.get("desktop_notifications", True)))
         f.addRow(self.desktop_notif_chk)
-        self.float_chk = QCheckBox("Afficher la mini-fenêtre flottante au démarrage")
+        self.float_chk = Switch("Afficher la mini-fenêtre flottante au démarrage")
         self.float_chk.setChecked(bool(c.get("float_window_visible", True)))
         f.addRow(self.float_chk)
-        self.tray_chk = QCheckBox("Icône dans la barre des tâches")
+        self.tray_chk = Switch("Icône dans la barre des tâches")
         self.tray_chk.setChecked(bool(c.get("system_tray_enabled", True)))
         f.addRow(self.tray_chk)
-        self.minimize_tray_chk = QCheckBox("Fermer la fenêtre = réduire dans la barre des tâches")
+        self.minimize_tray_chk = Switch("Fermer la fenêtre = réduire dans la barre des tâches")
         self.minimize_tray_chk.setChecked(bool(c.get("minimize_to_tray", True)))
         f.addRow(self.minimize_tray_chk)
         cl.addWidget(g)
@@ -153,7 +153,7 @@ class SettingsPage(QWidget):
 
         # Vitesse
         g, f = self._section("Limite de vitesse (globale, tous téléchargements)")
-        self.speed_limit_chk = QCheckBox("Activer la limite")
+        self.speed_limit_chk = Switch("Activer la limite")
         self.speed_limit_chk.setChecked(bool(c.get("speed_limit_enabled", False)))
         f.addRow(self.speed_limit_chk)
         self.speed_limit_spin = QSpinBox(); self.speed_limit_spin.setRange(1, 1_000_000); self.speed_limit_spin.setSuffix(" Ko/s")
@@ -168,10 +168,10 @@ class SettingsPage(QWidget):
             self.vid_quality.addItem(label, val)
         self.vid_quality.setCurrentIndex(max(0, self.vid_quality.findData(c.get("video_default_quality", "best"))))
         f.addRow("Qualité par défaut :", self.vid_quality)
-        self.extract_audio = QCheckBox("Extraire l'audio seulement par défaut")
+        self.extract_audio = Switch("Extraire l'audio seulement par défaut")
         self.extract_audio.setChecked(bool(c.get("video_extract_audio", False)))
         f.addRow(self.extract_audio)
-        self.aria2_chk = QCheckBox("Utiliser aria2c comme téléchargeur externe")
+        self.aria2_chk = Switch("Utiliser aria2c comme téléchargeur externe")
         self.aria2_chk.setChecked(bool(c.get("use_aria2c", False)))
         if not shutil.which("aria2c"):
             self.aria2_chk.setEnabled(False)
@@ -200,24 +200,24 @@ class SettingsPage(QWidget):
         self.retry_spin = QSpinBox(); self.retry_spin.setRange(1, 20); self.retry_spin.setValue(int(c.get("retry_attempts", 5)))
         self.retry_spin.setToolTip("Nouvelles tentatives immédiates par segment avant d'échouer")
         f.addRow("Tentatives par segment :", self.retry_spin)
-        self.ssl_chk = QCheckBox("Vérifier les certificats SSL (recommandé)")
+        self.ssl_chk = Switch("Vérifier les certificats SSL (recommandé)")
         self.ssl_chk.setChecked(bool(c.get("verify_ssl", True)))
         f.addRow(self.ssl_chk)
         cl.addWidget(g)
 
         # Services
         g, f = self._section("Services intégrés")
-        self.intercept_chk = QCheckBox("Interception navigateur (extension)")
+        self.intercept_chk = Switch("Interception navigateur (extension)")
         self.intercept_chk.setChecked(bool(c.get("browser_intercept_enabled", True)))
         f.addRow(self.intercept_chk)
         self.intercept_port = QSpinBox(); self.intercept_port.setRange(1024, 65535); self.intercept_port.setValue(int(c.get("browser_intercept_port", 9876)))
         f.addRow("Port d'interception :", self.intercept_port)
-        self.dashboard_chk = QCheckBox("Tableau de bord web")
+        self.dashboard_chk = Switch("Tableau de bord web")
         self.dashboard_chk.setChecked(bool(c.get("web_dashboard_enabled", True)))
         f.addRow(self.dashboard_chk)
         self.dashboard_port = QSpinBox(); self.dashboard_port.setRange(1024, 65535); self.dashboard_port.setValue(int(c.get("web_dashboard_port", 8080)))
         f.addRow("Port du tableau de bord :", self.dashboard_port)
-        self.lan_chk = QCheckBox("Accessible depuis le réseau local (jeton obligatoire)")
+        self.lan_chk = Switch("Accessible depuis le réseau local (jeton obligatoire)")
         self.lan_chk.setChecked(bool(c.get("web_dashboard_lan", False)))
         f.addRow(self.lan_chk)
         tok_row = QHBoxLayout()
@@ -239,11 +239,11 @@ class SettingsPage(QWidget):
         bottom.setObjectName("toolbar")
         btns = QHBoxLayout(bottom)
         btns.setContentsMargins(24, 10, 24, 10)
-        btns.setSpacing(8)
+        btns.setSpacing(SPACE['sm'])
         self.save_btn = button("Enregistrer", "primary", self._save,
                                icon_name="check",
                                tip="Enregistrer et appliquer immédiatement")
-        self.save_btn.setMinimumHeight(40)
+        self.save_btn.setMinimumHeight(HEIGHT["control"])
         self.save_btn.setMinimumWidth(200)
         btns.addWidget(self.save_btn)
         btns.addWidget(button("Valeurs par défaut", "secondary", self._reset,

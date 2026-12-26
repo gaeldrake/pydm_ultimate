@@ -111,7 +111,8 @@ def _pip_install(packages):
 def _ensure_pyside6() -> None:
     """PySide6 est indispensable pour afficher quoi que ce soit."""
     try:
-        import PySide6  # noqa: F401
+        import PySide6
+        logger.debug("PySide6 %s détecté", PySide6.__version__)
         return
     except ImportError:
         pass
